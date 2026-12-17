@@ -136,7 +136,7 @@ export interface Me {
   stationId: number | null;
   employeeId: number | null;
   terminalId: number | null;
-  company: { id: number; name: string; status: string } | null;
+  company: { id: number; name: string; status: string; require_plate?: number } | null;
   station: { id: number; name: string; status: string } | null;
   /** Two-step sign-in is required for this account and not set up yet. */
   twoStepSetup?: boolean;

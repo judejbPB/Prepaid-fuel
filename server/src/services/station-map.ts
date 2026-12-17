@@ -24,6 +24,8 @@ export function stationMap(ctx: Ctx, actor: Actor) {
   const base = (s: Station) => ({ id: s.id, name: s.name, address: s.address, lat: s.lat, lng: s.lng, hours: s.hours });
 
   if (actor.role === 'employee') {
+    const ids = ctx.db.get<{ station_ids: string | null }>('SELECT station_ids FROM employees WHERE id = ?', actor.employeeId)?.station_ids;
+    const allowed: number[] | null = ids ? JSON.parse(ids) : null;
     // Only where the wallet can actually be used: an open station with a working terminal.
     const mine = new Map(ctx.db.all<{ station_id: number; n: number; last: string }>(
       `SELECT station_id, COUNT(*) AS n, MAX(completed_at) AS last FROM redemptions
@@ -31,7 +33,8 @@ export function stationMap(ctx: Ctx, actor: Actor) {
     ).map((r) => [r.station_id, r]));
     return {
       view: 'employee' as const,
-      stations: stations.filter((s) => s.status === 'active' && located(s) && terminal.get(s.id)?.status === 'active')
+      // …and, when the company limits the driver to some stations, only those.
+      stations: stations.filter((s) => s.status === 'active' && located(s) && terminal.get(s.id)?.status === 'active' && (!allowed || allowed.includes(s.id)))
         .map((s) => ({ ...base(s), my_fuelings: mine.get(s.id)?.n ?? 0, my_last: mine.get(s.id)?.last ?? null })),
     };
   }

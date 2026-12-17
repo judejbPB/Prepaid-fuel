@@ -96,7 +96,9 @@ export function ExceptionsPanel({ surface, onlyOpen = true }: { surface: Surface
 
 function ProposeModal({ surface, ex, onClose, onDone }: { surface: Surface; ex: any; onClose: () => void; onDone: () => void }) {
   const variance = ex.kind === 'shift_variance';
-  const [action, setAction] = useState(variance ? 'accept_variance' : 'reverse');
+  // Offline sale reviews (shortfall, rejected, outside the driver's restrictions) are closed with a note.
+  const offline = String(ex.kind).startsWith('offline_');
+  const [action, setAction] = useState(variance ? 'accept_variance' : offline ? 'acknowledge' : 'reverse');
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const { busy, run } = useAction();
@@ -106,10 +108,10 @@ function ProposeModal({ surface, ex, onClose, onDone }: { surface: Surface; ex: 
     if (await run(() => api(surface).post(`/api/exceptions/${ex.id}/propose`, body), t('Sent for distributor decision'))) onDone();
   };
   return (
-    <Modal title={variance ? t('Explain variance') : t('Resolve dispute')} onClose={onClose}>
+    <Modal title={variance ? t('Explain variance') : offline ? t('Review offline sale') : t('Resolve dispute')} onClose={onClose}>
       <div className="stack">
         <p className="small muted">{ex.summary}</p>
-        {!variance && (
+        {!variance && !offline && (
           <div className="seg">
             <button className={action === 'reverse' ? 'on' : ''} onClick={() => setAction('reverse')}>{t('Refund to employee')}</button>
             <button className={action === 'reject_dispute' ? 'on' : ''} onClick={() => setAction('reject_dispute')}>{t('Reject dispute')}</button>
@@ -120,7 +122,7 @@ function ProposeModal({ surface, ex, onClose, onDone }: { surface: Surface; ex: 
             <input type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
           </label>
         )}
-        <label>{variance ? t('Manager explanation') : t('Note')}
+        <label>{variance ? t('Manager explanation') : offline ? t('What was checked and agreed') : t('Note')}
           <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
         </label>
         <p className="small muted">{t('A different distributor approver must approve before anything posts to the ledger.')}</p>

@@ -28,6 +28,8 @@ export interface Challenge {
   n: string;
   /** Station name, pump, grade */
   s: string;
+  /** Station id (lets the phone warn about a station the driver may not use; not part of what is signed). */
+  i?: number;
   p: number;
   g: string;
   /** Requested amount (minor units) or quantity (milligallons); exactly one is set. */
