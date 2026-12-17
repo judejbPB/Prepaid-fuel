@@ -17,10 +17,13 @@ refunds; append-only double-entry ledger with daily balance checks; audit trail;
 - Staff passwords: at least 10 characters, not a common password, not containing the login.
   Employees keep 8 characters (they also have a PIN and a phone bound to their wallet).
 - Everyone can change their password (current one required); every other session is then signed out.
+  Passwords are stored exactly as typed, spaces included.
 
 **Sessions**
 - Random 192-bit tokens, stored only as SHA-256 hashes. 12-hour maximum.
 - Back-office sessions (distributor, company, station manager) end after 60 minutes without activity.
+  A screen refreshing itself does not count as activity: the web app marks those requests `x-background: 1`
+  when nobody has touched the page for a minute.
   Station terminals and wallets are exempt: a shift runs all day, and the wallet asks for the PIN at every payment.
 - Expired sessions are deleted hourly.
 

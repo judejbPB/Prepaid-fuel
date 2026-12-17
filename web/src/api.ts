@@ -34,6 +34,16 @@ export const session = {
 
 export const SIGNED_OUT_EVENT = 'bousol:signed-out';
 
+// Back-office screens sign out after an hour without use (server/src/auth.ts). Screens refresh themselves every
+// few seconds, so a request only counts as use when the person touched the page in the last minute; the others
+// are sent as background requests, which keep the session alive no longer than the person does.
+const ACTIVE_WINDOW_MS = 60_000;
+let lastInteraction = Date.now();
+if (typeof window !== 'undefined') {
+  const touch = () => { lastInteraction = Date.now(); };
+  for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) window.addEventListener(ev, touch, { passive: true, capture: true });
+}
+
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }
 }
@@ -47,6 +57,7 @@ export function api(surface: Surface) {
     const tk = session.terminalKey();
     if (surface === 'station' && tk) headers['x-terminal-key'] = tk;
     if (body !== undefined) headers['content-type'] = 'application/json';
+    if (Date.now() - lastInteraction > ACTIVE_WINDOW_MS) headers['x-background'] = '1';
     const seen = store.get(DEMO_VERSION_KEY);
     if (seen) headers[DEMO_VERSION] = seen;
     const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
