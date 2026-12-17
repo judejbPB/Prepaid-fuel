@@ -8,6 +8,7 @@ import * as twoStep from './two-step.js';
 import * as staff from './services/staff.js';
 import * as restrictions from './restrictions.js';
 import * as settlement from './services/settlement.js';
+import * as monitor from './services/monitoring.js';
 import type { Ctx } from './context.js';
 import { AppError } from './errors.js';
 import { localize, localizePayload, localizeValidation, requestLang } from './i18n.js';
@@ -376,6 +377,22 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
       settlement.markPaid(ctx, req.actor, params(req), body(z.object({ reference: z.string().max(100) }), req).reference));
     api.post('/api/settlements/:id/cancel', async (req) =>
       settlement.cancel(ctx, req.actor, params(req), body(z.object({ reason: z.string().max(500) }), req).reason));
+    // Console monitoring (distributor, read-only).
+    api.get('/api/monitor/summary', async (req) => monitor.summary(ctx, req.actor));
+    api.get('/api/monitor/transactions', async (req) => {
+      const q = z.object({
+        from: day.optional(), to: day.optional(), stationId: id.optional(), companyId: id.optional(),
+        status: z.enum(['pending', 'approved', 'completed', 'cancelled', 'expired']).optional(),
+        offline: z.enum(['true', 'false']).optional(), flagged: z.enum(['mismatch', 'attention']).optional(), q: z.string().max(60).optional(),
+      }).parse(req.query);
+      return monitor.transactions(ctx, req.actor, { ...q, offline: q.offline === undefined ? undefined : q.offline === 'true' });
+    });
+    api.get('/api/monitor/terminals', async (req) => monitor.terminals(ctx, req.actor));
+    api.get('/api/monitor/phones', async (req) => monitor.phones(ctx, req.actor, z.object({ companyId: id.optional() }).parse(req.query)));
+    api.post('/api/monitor/receipt-check', async (req) =>
+      monitor.checkReceipt(ctx, req.actor, body(z.object({
+        code: z.string().max(40), amount: z.number().nonnegative().max(1e9).optional(), gallons: z.number().nonnegative().max(1e6).optional(),
+      }), req)));
     api.post('/api/employees/:id/recover', async (req) =>
       admin.recoverEmployee(ctx, req.actor, params(req), body(z.object({
         resetPin: z.boolean().default(false), resetDevice: z.boolean().default(false), tempPassword: z.string().min(8).optional(),
@@ -422,6 +439,10 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
       return r;
     });
     api.get('/api/station/offline-pack', async (req) => stationOffline.offlinePack(ctx, req.actor));
+    api.post('/api/station/heartbeat', async (req) =>
+      stationOffline.heartbeat(ctx, req.actor, body(z.object({
+        queued: z.number().int().min(0).max(100_000), queuedMinor: z.number().int().min(0).max(1e12), oldestQueuedAt: z.string().max(40).nullable(),
+      }), req)));
     api.post('/api/station/offline-sync', async (req) => {
       const sale = z.object({
         clientId: z.string().min(8).max(64), code: z.string().min(4).max(40), nonce: z.string().min(4).max(64),

@@ -317,6 +317,9 @@ const EXACT: Record<string, string> = {
     'Double validation : vous ne pouvez pas approuver votre propre proposition.',
   'Reversal exceeds the amount charged': 'La contre-passation dépasse le montant débité',
 
+  // monitoring.ts
+  'Enter the code printed on the receipt': 'Saisissez le code imprimé sur le reçu',
+
   // settlement.ts
   'Invalid date': 'Date invalide',
   'A settlement cannot end in the future': 'Un règlement ne peut pas se terminer dans le futur',

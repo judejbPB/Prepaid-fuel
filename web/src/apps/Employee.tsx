@@ -329,6 +329,7 @@ function Receipt() {
       <div style={{ fontSize: 26, fontWeight: 700 }} className="num">{money(done ? r.charged_minor : r.approved_minor, r.currency)}</div>
       <div>{gal(done ? r.dispensed_mgal : r.approved_mgal, 2)} gal {cap(r.grade)} · {money(r.price_minor, r.currency)}/gal</div>
       <div className="muted">{r.station_name} · {t('Pump {n}', { n: r.pump })}{r.vehicle_plate ? ` · ${r.vehicle_plate}` : ''}</div>
+      <div className="kv" style={{ textAlign: 'left' }}><span>{t('Receipt code')}</span><b className="mono">{r.code}</b></div>
       {done && <div className="kv" style={{ textAlign: 'left' }} data-testid="receipt-reconciled"><span>{t('Station record')}</span><ReconciledBadge s={r.settlement_status} /></div>}
       <div className="kv" style={{ textAlign: 'left' }}><span>{t('New balance')}</span><b>{money(wallet.data?.available_minor, wallet.data?.currency)}</b></div>
       {done && r.charged_minor < r.approved_minor && <p className="small muted">{t('{amount} not used was returned to your balance.', { amount: money(r.approved_minor - r.charged_minor, r.currency) })}</p>}

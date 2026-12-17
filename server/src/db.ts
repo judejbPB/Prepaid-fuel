@@ -495,6 +495,11 @@ export class Db {
     });
     this.addColumns('companies', { require_plate: 'INTEGER NOT NULL DEFAULT 0' });
     this.addColumns('redemptions', { vehicle_plate: 'TEXT' });
+    // Terminal health for the console: last contact, the offline queue it reported, its offline pack.
+    this.addColumns('terminals', {
+      heartbeat_at: 'TEXT', queued_count: 'INTEGER NOT NULL DEFAULT 0', queued_oldest_at: 'TEXT', queued_minor: 'INTEGER NOT NULL DEFAULT 0',
+      pack_at: 'TEXT', pack_valid_until: 'TEXT', last_sync_at: 'TEXT',
+    });
     this.allowExceptionKind('offline_restriction');
     this.addColumns('users', { totp_secret: 'TEXT', totp_pending: 'TEXT', totp_enabled_at: 'TEXT', totp_last_step: 'INTEGER' });
     this.raw.exec(`

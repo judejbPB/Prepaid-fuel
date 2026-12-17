@@ -169,6 +169,25 @@ stay as the reports read them, and the payment itself happens at the bank.
 - The driver's receipt shows **Reconciled** once the fueling is in an approved settlement (a sale still on the
   phone shows *Not yet synced*, a synced one *Recorded, not reconciled yet*). Every step is in the audit log.
 
+### Console monitoring
+Distributor → *Monitoring* is read-only and has four tabs:
+
+- **Transactions**: every fueling, with filters for dates (Haiti calendar), station, status, online or offline, and search by
+  code, driver, plate or company. Each one is checked against its own records:
+  - **Mismatches**: no ledger entry; the ledger amount differs from the receipt (an offline shortfall is
+    accounted for); gallons × price doesn't match the amount; charged more than the driver approved; an online
+    fueling with no phone signature.
+  - **To check**: approved but never completed after 30 minutes; an offline sale synced more than 24 hours late.
+- **Terminals**: each terminal reports every minute while online (`POST /api/station/heartbeat`). It sends the
+  sales still saved offline (how many, how much, the oldest), and its offline pack download and last sync are
+  recorded. A terminal that goes quiet during a shift, or with sales still on it, is marked *Act now*.
+- **Driver phones**: when each phone was set up, its last approval and how many approvals in 30 days. Drivers
+  with no phone, a phone changed 3 or more times in 30 days (a shared or stolen wallet shows up this way) or a
+  wallet locked by wrong PINs are flagged.
+- **Check a receipt**: enter the code from a driver's phone or a slip, and the amount and gallons shown on it.
+  The console says whether it matches the record, and a code that isn't on record is reported as not genuine.
+  Each check is in the audit log. The driver's receipt now shows its code.
+
 ### Controls
 - **Maker-checker** wherever money moves: the person who matches a deposit can't activate it;
   batches over the company threshold need a second approver; whoever proposes a reversal or adjustment
