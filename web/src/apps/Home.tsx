@@ -37,6 +37,9 @@ export default function Home() {
             </div>
           ))}
         </div>
+        <p className="small" style={{ color: '#cfcee6' }}>
+          <Link to="/guides" style={{ color: 'var(--accent-on-dark)' }}>{t('Quick-start guides')}</Link> · <Link to="/app" style={{ color: 'var(--accent-on-dark)' }}>{t('Driver app')}</Link>
+        </p>
         <div className="surfaces">
           {SURFACES.map(([to, title, text, logins]) => (
             <Link to={to} className="surface-card" key={to}>

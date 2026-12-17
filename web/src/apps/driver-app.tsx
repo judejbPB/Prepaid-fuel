@@ -73,7 +73,7 @@ export function DriverAppPage() {
           </p>
         </div>
         <p className="small" style={{ color: '#cfcee6', marginTop: 28 }}>
-          <Link to="/privacy" style={{ color: 'var(--accent-on-dark)' }}>{t('Privacy policy')}</Link> · {t('ALFA · powered by BOUSOL')}
+          <Link to="/guides/driver" style={{ color: 'var(--accent-on-dark)' }}>{t('Driver guide')}</Link> · <Link to="/privacy" style={{ color: 'var(--accent-on-dark)' }}>{t('Privacy policy')}</Link> · {t('ALFA · powered by BOUSOL')}
         </p>
       </div>
     </div>

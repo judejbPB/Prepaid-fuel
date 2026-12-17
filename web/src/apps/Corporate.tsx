@@ -10,6 +10,7 @@ import { RefundsTable } from './finance';
 import { t } from '../i18n';
 import { RestrictionsModal, RulesChips } from './restrictions';
 import { InviteDriversModal } from './driver-app';
+import { ImportRosterModal } from './pilot';
 
 const c = api('corporate');
 
@@ -226,6 +227,7 @@ function Employees() {
   const [returning, setReturning] = useState<any>(null);
   const [restricting, setRestricting] = useState<any>(null);
   const [inviting, setInviting] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [requirePlate, setRequirePlate] = useState(!!me.company?.require_plate);
   const { busy, run } = useAction();
   const approver = me.role === 'co_approver';
@@ -247,8 +249,10 @@ function Employees() {
           <input type="checkbox" style={{ width: 'auto' }} checked={requirePlate} disabled={busy} onChange={togglePlate} /> {t('Every driver needs a vehicle plate')}
         </label>}
         <button className="secondary" onClick={() => setInviting(true)}>{t('Driver app')}</button>
+        <button className="secondary" onClick={() => setImporting(true)}>{t('Import from Excel')}</button>
         <button onClick={() => setAdding(true)}>{t('Add employee')}</button>
       </PageHead>
+      {importing && <ImportRosterModal companyId={me.companyId!} company={me.company?.name ?? ''} onClose={() => setImporting(false)} onDone={reload} />}
       {inviting && <InviteDriversModal company={me.company?.name ?? ''} onClose={() => setInviting(false)} />}
       <div className="card white table-wrap">
         <table>

@@ -113,10 +113,10 @@ export const Status = ({ s }: { s: string }) => {
   return <span className={`badge ${cls}`}>{label}</span>;
 };
 
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   return (
     <div className="modal-bg" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
+      <div className={wide ? 'modal wide' : 'modal'} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
         <div className="row between"><h2>{title}</h2><button className="ghost" onClick={onClose} aria-label={t('Close')}>✕</button></div>
         {children}
       </div>

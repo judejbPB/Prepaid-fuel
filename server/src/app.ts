@@ -10,6 +10,9 @@ import * as restrictions from './restrictions.js';
 import * as settlement from './services/settlement.js';
 import * as monitor from './services/monitoring.js';
 import * as offlineLimits from './services/offline-limits.js';
+import * as roster from './services/roster-import.js';
+import * as pilot from './services/pilot.js';
+import { parseCsv } from './services/bank.js';
 import type { Ctx } from './context.js';
 import { AppError } from './errors.js';
 import { localize, localizePayload, localizeValidation, requestLang } from './i18n.js';
@@ -368,6 +371,16 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
         companyId: params(req),
         ...body(z.object({ name: z.string().min(2), dept: z.string().optional(), phone: z.string().min(8), password: z.string().min(8) }), req),
       }));
+    // Bulk roster import from a CSV (text) or Excel workbook (base64): commit false previews, true creates.
+    api.post('/api/companies/:id/employees/import', { bodyLimit: 4_000_000 }, async (req) => {
+      const b = body(z.object({
+        csv: z.string().min(5).max(2_000_000).optional(), xlsx: z.string().min(10).max(3_900_000).optional(), commit: z.boolean().default(false),
+      }).refine((v) => !!v.csv !== !!v.xlsx, 'Send either csv or xlsx'), req);
+      const sheet = b.xlsx ? readXlsx(Buffer.from(b.xlsx, 'base64')) : parseCsv(b.csv!);
+      return b.commit ? roster.runImport(ctx, req.actor, params(req), sheet) : roster.previewImport(ctx, req.actor, params(req), sheet);
+    });
+    // Pilot readiness: set-up steps per company and station, from the live data (distributor staff).
+    api.get('/api/pilot/readiness', async (req) => pilot.readiness(ctx, req.actor));
     // Driver restrictions (company approver or distributor admin). null clears a rule.
     api.post('/api/employees/:id/restrictions', async (req) => {
       const cap = z.number().positive().max(1e9).nullable();
