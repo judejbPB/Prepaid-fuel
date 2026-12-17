@@ -150,6 +150,25 @@ The attendant sees the plate before fueling, and it is stored on each fueling an
 phone shows the rules and what is left today and this month, and refuses to sign a request it knows breaks
 them. Every change is in the audit log with the rules before and after.
 
+### Station settlement
+What Bandari owes each station for the fuel drivers redeemed there is settled in its own record
+(Distributor → *Station settlement*), separate from the ledger: the station's fuel sales (`stn:N:clearing`)
+stay as the reports read them, and the payment itself happens at the bank.
+
+- **Treasury prepares** a settlement for a station up to a date (Haiti calendar). It takes every confirmed
+  fueling not yet settled, with refunds already made on it deducted beside it, and deducts refunds approved
+  since on fuelings settled earlier. Each fueling is settled exactly once.
+- **Held back automatically**: a fueling with an open dispute or offline review, or on a shift that is still
+  open or has an unexplained variance. It waits for the next settlement once cleared.
+- **Overrides**: the preparer can include a held fueling on purpose, with a note; the approver sees it flagged.
+- **A second person approves** (not the preparer). The holds are checked again first: if a dispute, review or
+  refund changed anything since it was prepared, approval is refused and the settlement is cancelled and
+  prepared again.
+- **Treasury records the payment reference** (not the approver). A settlement can be cancelled, with a
+  reason, until it is paid; its fuelings can then be settled again.
+- The driver's receipt shows **Reconciled** once the fueling is in an approved settlement (a sale still on the
+  phone shows *Not yet synced*, a synced one *Recorded, not reconciled yet*). Every step is in the audit log.
+
 ### Controls
 - **Maker-checker** wherever money moves: the person who matches a deposit can't activate it;
   batches over the company threshold need a second approver; whoever proposes a reversal or adjustment

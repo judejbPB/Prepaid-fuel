@@ -137,10 +137,15 @@ function expireStale(ctx: Ctx) {
   ctx.db.run("UPDATE redemptions SET status = 'expired' WHERE status = 'pending' AND expires_at < datetime('now')");
 }
 
+/** The settlement a completed fueling is in (prepared, approved or paid), for "reconciled" on the receipt. */
+const SETTLEMENT_STATUS = `(SELECT ss.status FROM settlement_items si JOIN station_settlements ss ON ss.id = si.settlement_id
+  WHERE si.redemption_id = r.id AND si.kind = 'sale' AND si.status = 'included' AND si.active = 1) AS settlement_status`;
+
 export function getRedemption(ctx: Ctx, id: number) {
   expireStale(ctx);
   const r = ctx.db.get(
-    `SELECT r.*, s.name AS station_name, e.name AS employee_name, c.name AS company_name, u.name AS attendant_name
+    `SELECT r.*, s.name AS station_name, e.name AS employee_name, c.name AS company_name, u.name AS attendant_name,
+            ${SETTLEMENT_STATUS}
        FROM redemptions r JOIN stations s ON s.id = r.station_id JOIN users u ON u.id = r.attendant_id
        LEFT JOIN employees e ON e.id = r.employee_id LEFT JOIN companies c ON c.id = r.company_id
       WHERE r.id = ?`,
@@ -419,7 +424,8 @@ export function listRedemptions(ctx: Ctx, filter: { shiftId?: number; employeeId
   if (filter.employeeId) { where.push('r.employee_id = ?'); params.push(filter.employeeId); }
   if (filter.stationId) { where.push('r.station_id = ?'); params.push(filter.stationId); }
   return ctx.db.all(
-    `SELECT r.*, s.name AS station_name, e.name AS employee_name, c.name AS company_name
+    `SELECT r.*, s.name AS station_name, e.name AS employee_name, c.name AS company_name,
+            ${SETTLEMENT_STATUS}
        FROM redemptions r JOIN stations s ON s.id = r.station_id
        LEFT JOIN employees e ON e.id = r.employee_id LEFT JOIN companies c ON c.id = r.company_id
       ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY r.id DESC LIMIT ${filter.limit ?? 100}`,

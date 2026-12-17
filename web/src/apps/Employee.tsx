@@ -329,6 +329,7 @@ function Receipt() {
       <div style={{ fontSize: 26, fontWeight: 700 }} className="num">{money(done ? r.charged_minor : r.approved_minor, r.currency)}</div>
       <div>{gal(done ? r.dispensed_mgal : r.approved_mgal, 2)} gal {cap(r.grade)} · {money(r.price_minor, r.currency)}/gal</div>
       <div className="muted">{r.station_name} · {t('Pump {n}', { n: r.pump })}{r.vehicle_plate ? ` · ${r.vehicle_plate}` : ''}</div>
+      {done && <div className="kv" style={{ textAlign: 'left' }} data-testid="receipt-reconciled"><span>{t('Station record')}</span><ReconciledBadge s={r.settlement_status} /></div>}
       <div className="kv" style={{ textAlign: 'left' }}><span>{t('New balance')}</span><b>{money(wallet.data?.available_minor, wallet.data?.currency)}</b></div>
       {done && r.charged_minor < r.approved_minor && <p className="small muted">{t('{amount} not used was returned to your balance.', { amount: money(r.approved_minor - r.charged_minor, r.currency) })}</p>}
       {done && <button className="secondary block" onClick={() => setDisputing(true)}>{t('Raise a dispute')}</button>}
@@ -338,6 +339,11 @@ function Receipt() {
     </div>
   );
 }
+
+/** Synced fuelings are recorded; once the station's settlement covering it is approved, it is reconciled. */
+const ReconciledBadge = ({ s }: { s: string | null }) => (s === 'approved' || s === 'paid'
+  ? <span className="badge ok">{t('Reconciled')}</span>
+  : <span className="badge">{t('Recorded, not reconciled yet')}</span>);
 
 function DisputeForm({ id, onDone, onCancel }: { id: number; onDone: () => void; onCancel: () => void }) {
   const [reason, setReason] = useState('');
@@ -371,7 +377,7 @@ function History({ w, reload, online }: { w: any; reload: () => void; online: bo
       {w.history.map((r: any) => (
         <div key={r.id} className="card" style={{ padding: 12, cursor: 'pointer' }} onClick={() => navigate(`/employee/receipt/${r.id}`)}>
           <div className="row between"><b>{r.charged_minor != null ? money(r.charged_minor, r.currency) : r.approved_minor != null ? money(r.approved_minor, r.currency) : '—'} · {cap(r.grade)}{r.dispensed_mgal ? ` ${gal(r.dispensed_mgal, 1)} gal` : ''}</b><Status s={r.status} /></div>
-          <div className="small muted">{r.station_name} · {t('Pump {n}', { n: r.pump })} · {when(r.completed_at ?? r.created_at)}</div>
+          <div className="small muted">{r.station_name} · {t('Pump {n}', { n: r.pump })} · {when(r.completed_at ?? r.created_at)}{(r.settlement_status === 'approved' || r.settlement_status === 'paid') ? ` · ${t('Reconciled')}` : ''}</div>
         </div>
       ))}
       {w.disputes.length > 0 && <>

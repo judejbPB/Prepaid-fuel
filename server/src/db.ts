@@ -407,6 +407,54 @@ CREATE TABLE IF NOT EXISTS exceptions (
   resolved_at TEXT
 );
 
+-- Station settlement: what Bandari owes each station for fuel redeemed, settled once per fueling. Separate
+-- from the ledger's "fuel sales" (stn:N:clearing), which reports read as fuel used and which settlement leaves
+-- alone. Held items (open dispute or review, shift not reconciled) wait for a later settlement.
+CREATE TABLE IF NOT EXISTS station_settlements (
+  id INTEGER PRIMARY KEY,
+  station_id INTEGER NOT NULL REFERENCES stations(id),
+  period_end TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'prepared' CHECK (status IN ('prepared','approved','paid','cancelled')),
+  currency TEXT NOT NULL DEFAULT 'HTG',
+  gross_minor INTEGER NOT NULL,
+  reversals_minor INTEGER NOT NULL DEFAULT 0,
+  net_minor INTEGER NOT NULL,
+  sales_count INTEGER NOT NULL,
+  held_count INTEGER NOT NULL DEFAULT 0,
+  held_minor INTEGER NOT NULL DEFAULT 0,
+  override_note TEXT,
+  prepared_by INTEGER NOT NULL REFERENCES users(id),
+  prepared_at TEXT NOT NULL DEFAULT (datetime('now')),
+  approved_by INTEGER REFERENCES users(id),
+  approved_at TEXT,
+  paid_by INTEGER REFERENCES users(id),
+  paid_at TEXT,
+  payment_reference TEXT,
+  cancelled_by INTEGER REFERENCES users(id),
+  cancelled_at TEXT,
+  cancel_reason TEXT
+);
+
+CREATE TABLE IF NOT EXISTS settlement_items (
+  id INTEGER PRIMARY KEY,
+  settlement_id INTEGER NOT NULL REFERENCES station_settlements(id),
+  kind TEXT NOT NULL CHECK (kind IN ('sale','reversal')),
+  redemption_id INTEGER NOT NULL REFERENCES redemptions(id),
+  -- A reversal item is a refund posted after its sale was already settled (deducted from this settlement).
+  entry_id INTEGER REFERENCES journal_entries(id),
+  amount_minor INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('included','held')),
+  hold_reason TEXT,
+  -- Included on purpose despite a hold (needs the approver's sign-off with the settlement).
+  override INTEGER NOT NULL DEFAULT 0,
+  -- 0 once the settlement is cancelled, so its items can be settled again.
+  active INTEGER NOT NULL DEFAULT 1
+);
+-- Each fueling, and each later refund, is settled at most once.
+CREATE UNIQUE INDEX IF NOT EXISTS settlement_sale_once ON settlement_items(redemption_id) WHERE kind = 'sale' AND status = 'included' AND active = 1;
+CREATE UNIQUE INDEX IF NOT EXISTS settlement_reversal_once ON settlement_items(entry_id) WHERE kind = 'reversal' AND status = 'included' AND active = 1;
+CREATE INDEX IF NOT EXISTS settlement_items_by_settlement ON settlement_items(settlement_id);
+
 CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER PRIMARY KEY,
   actor_id INTEGER REFERENCES users(id),

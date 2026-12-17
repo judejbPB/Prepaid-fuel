@@ -51,6 +51,7 @@ const STATUS: Record<string, [string, string]> = {
   closed: ['clôturé', 'clôturée'],
   accepted: ['accepté', 'acceptée'],
   paused: ['suspendu', 'suspendue'],
+  prepared: ['préparé', 'préparé'],
 };
 const status = (s: string, g: Gender) => STATUS[s]?.[g === 'm' ? 0 : 1] ?? s;
 
@@ -86,6 +87,7 @@ const NOUN: Record<string, string> = {
   Exception: 'Exception',
   Company: 'Entreprise',
   Station: 'Station',
+  Settlement: 'Règlement',
   'Funding request': 'Demande de financement',
   company: 'Entreprise',
   employee: 'Employé',
@@ -315,6 +317,23 @@ const EXACT: Record<string, string> = {
     'Double validation : vous ne pouvez pas approuver votre propre proposition.',
   'Reversal exceeds the amount charged': 'La contre-passation dépasse le montant débité',
 
+  // settlement.ts
+  'Invalid date': 'Date invalide',
+  'A settlement cannot end in the future': 'Un règlement ne peut pas se terminer dans le futur',
+  'Explain why held fuelings are included': 'Expliquez pourquoi des ravitaillements retenus sont inclus',
+  'This station already has a settlement waiting for approval': 'Cette station a déjà un règlement en attente d’approbation',
+  'Only held fuelings can be included as an override': 'Seuls les ravitaillements retenus peuvent être inclus par dérogation',
+  'Nothing to settle for this station and date': 'Rien à régler pour cette station à cette date',
+  'Maker-checker: the person who prepared a settlement cannot approve it':
+    'Double validation : la personne qui a préparé un règlement ne peut pas l’approuver.',
+  'Something changed since this settlement was prepared (a dispute, a review or a refund). Cancel it and prepare it again.':
+    'Quelque chose a changé depuis la préparation de ce règlement (une contestation, une vérification ou un remboursement). Annulez-le et préparez-le à nouveau.',
+  'Enter the payment reference': 'Saisissez la référence du paiement',
+  'Only an approved settlement can be marked paid': 'Seul un règlement approuvé peut être marqué payé',
+  'Maker-checker: the approver cannot also record the payment':
+    'Double validation : l’approbateur ne peut pas aussi enregistrer le paiement.',
+  'Give a reason': 'Indiquez un motif',
+
   // funding.ts
   'Imported bank line amount differs from the expected amount':
     'Le montant de la ligne bancaire importée ne correspond pas au montant attendu',
@@ -336,6 +355,9 @@ const RULES: Rule[] = [
   [/^Wrong PIN \((-?\d+) tries left\)\. Ask the employee to try again\.$/,
     (n) => `Code PIN incorrect (${n} ${Number(n) > 1 ? 'essais restants' : 'essai restant'}). Demandez à l’employé de réessayer.`],
   [/^Your company has no (\w+) price yet$/, (g) => `Votre entreprise n’a pas encore de prix pour ${gradeWithArticle(g)}`],
+
+  // settlement.ts
+  [/^This settlement is (\w+)$/, (st) => `Ce règlement est ${status(st, 'm')}`],
 
   // funding.ts
   [/^No active (\w+) contract price for this company$/, (g) => `Cette entreprise n’a pas de prix contractuel actif pour ${gradeWithArticle(g)}`],
