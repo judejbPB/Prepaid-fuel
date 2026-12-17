@@ -140,6 +140,8 @@ export interface Me {
   station: { id: number; name: string; status: string } | null;
   /** Two-step sign-in is required for this account and not set up yet. */
   twoStepSetup?: boolean;
+  /** Signed in with a temporary password from an administrator: must choose their own first. */
+  mustChangePassword?: boolean;
 }
 
 const MeCtx = createContext<Me | null>(null);
@@ -196,10 +198,20 @@ export function Authed({ surface, children, loginExtra, offlineOk, onLoginError 
     const notice = expired ? <div className="banner">{t('Your session ended. Sign in again to continue.')}</div> : null;
     return <Login surface={surface} onDone={() => { setExpired(false); load(); }} extra={<>{notice}{loginExtra}</>} onError={onLoginError} />;
   }
-  if (me.twoStepSetup) {
-    const signOut = async () => { try { await api(surface).post('/api/auth/logout'); } catch { /* already out */ } session.clear(surface); setMe(null); };
-    return <TwoStepRequired surface={surface} onDone={load} onSignOut={signOut} />;
+  const signOut = async () => { try { await api(surface).post('/api/auth/logout'); } catch { /* already out */ } session.clear(surface); setMe(null); };
+  if (me.mustChangePassword) {
+    return (
+      <div className="login-wrap">
+        <div className="login-card">
+          <h1>{t('Choose your own password')}</h1>
+          <p className="small muted">{t('You signed in with a temporary password from an administrator. Choose one only you know before you continue.')}</p>
+          <PasswordForm surface={surface} currentLabel={t('Temporary password')} onDone={load} />
+          <button className="ghost sm" onClick={signOut}>{t('Sign out')}</button>
+        </div>
+      </div>
+    );
   }
+  if (me.twoStepSetup) return <TwoStepRequired surface={surface} onDone={load} onSignOut={signOut} />;
   return <MeCtx.Provider value={me}>{children}</MeCtx.Provider>;
 }
 
@@ -310,28 +322,36 @@ export function Shell({ surface, nav, children }: { surface: Surface; nav: [stri
 
 /** The signed-in user changes their password; their other signed-in devices are signed out. */
 function ChangePassword({ surface, onClose }: { surface: Surface; onClose: () => void }) {
+  return (
+    <Modal title={t('Change my password')} onClose={onClose}>
+      <PasswordForm surface={surface} currentLabel={t('Current password')} onDone={onClose} onCancel={onClose} />
+    </Modal>
+  );
+}
+
+function PasswordForm({ surface, currentLabel, onDone, onCancel }: { surface: Surface; currentLabel: string; onDone: () => void; onCancel?: () => void }) {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [again, setAgain] = useState('');
   const { busy, run } = useAction();
   const mismatch = again !== '' && next !== again;
   const save = async () => {
-    if (await run(() => api(surface).post('/api/auth/password', { current, next }), t('Password changed. Your other devices have been signed out.'))) onClose();
+    if (await run(() => api(surface).post('/api/auth/password', { current, next }), t('Password changed. Your other devices have been signed out.'))) onDone();
   };
   return (
-    <Modal title={t('Change my password')} onClose={onClose}>
+    <>
       <p className="small muted">{t('At least 10 characters. A short sentence is easy to remember and hard to guess. Do not reuse your login.')}</p>
       <div className="stack">
-        <label>{t('Current password')}<input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} /></label>
+        <label>{currentLabel}<input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} /></label>
         <label>{t('New password')}<input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} /></label>
         <label>{t('New password again')}<input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} /></label>
         {mismatch && <div className="small" style={{ color: 'var(--bad)' }}>{t('The two new passwords do not match.')}</div>}
       </div>
       <div className="row mt" style={{ justifyContent: 'flex-end' }}>
-        <button className="secondary" onClick={onClose}>{t('Cancel')}</button>
+        {onCancel && <button className="secondary" onClick={onCancel}>{t('Cancel')}</button>}
         <button disabled={busy || !current || !next || next !== again} onClick={save}>{t('Change password')}</button>
       </div>
-    </Modal>
+    </>
   );
 }
 

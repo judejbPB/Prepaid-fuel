@@ -29,6 +29,13 @@ const ACTIONS: Record<string, () => string> = {
   'refund.pay': () => t('Refund paid'), 'refund.reject': () => t('Refund rejected'), 'refund.request': () => t('Refund requested'),
   'shift.close': () => t('Shift closed'), 'shift.open': () => t('Shift opened'), 'station.create': () => t('Station created'),
   'terminal.activate': () => t('Terminal activated'), 'terminal.create': () => t('Terminal created'), 'user.create': () => t('User created'),
+  'user.disable': () => t('Account disabled'), 'user.enable': () => t('Account enabled'),
+  'user.password_reset': () => t('Password reset by an administrator'), 'user.unlock': () => t('Account unlocked'),
+  'password.change': () => t('Password changed'), 'password.change_failed': () => t('Wrong current password'),
+  'two_step.enable': () => t('Two-step sign-in turned on'), 'two_step.disable': () => t('Two-step sign-in turned off'),
+  'two_step.reset': () => t('Two-step sign-in reset'), 'two_step.recovery_codes': () => t('New recovery codes'),
+  'login.failed': () => t('Wrong password'),
+  'login.locked': () => t('Sign-in locked after wrong attempts'),
   freeze: () => t('Frozen'), unfreeze: () => t('Unfrozen'),
 };
 
@@ -39,7 +46,7 @@ const FIELDS: Record<string, () => string> = {
   terminalId: () => t('Terminal'), reason: () => t('Reason'), reference: () => t('Reference'), code: () => t('Code'),
   label: () => t('Label'), stationId: () => t('Station'), companyId: () => t('Company'), status: () => t('Status'),
   from: () => t('From'), to: () => t('To'), entries: () => t('Entries'), format: () => t('File'), mode: () => t('Detail'),
-  journal: () => t('Journal code'), suggestions: () => t('AI suggestions'), source: () => t('File'), rule: () => t('Rule'), suggestion: () => t('AI suggestion'), message: () => t('Message'), question: () => t('Question'), tools: () => t('Reports used'), note: () => t('Note'),
+  journal: () => t('Journal code'), suggestions: () => t('AI suggestions'), source: () => t('File'), rule: () => t('Rule'), suggestion: () => t('AI suggestion'), message: () => t('Message'), question: () => t('Question'), tools: () => t('Reports used'), note: () => t('Note'), sessions_ended: () => t('Devices signed out'), other_sessions_ended: () => t('Other devices signed out'),
 };
 
 export const auditAction = (code: string) => ACTIONS[code]?.() ?? code;

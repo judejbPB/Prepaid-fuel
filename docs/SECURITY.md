@@ -28,6 +28,15 @@ refunds; append-only double-entry ledger with daily balance checks; audit trail;
   and backups are to be encrypted (below).
 - Everyone can change their password (current one required); every other session is then signed out.
   Passwords are stored exactly as typed, spaces included.
+- **Staff accounts** (`server/src/services/staff.ts`, control center → *Comptes du personnel*, distributor admins
+  only): the list shows every staff account with its company or station, two-step status, sign-in lock and last
+  sign-in. An admin can disable an account (signs it out on every device at once; a reason is required and
+  audited) and enable it again, set a temporary password for a forgotten one, lift a sign-in lock early, and
+  reset two-step sign-in. None of these apply to the admin's own account: that needs a second admin. A disabled
+  account gets the same "invalid login" answer as a wrong password.
+- **Temporary passwords**: an account created by someone else, or whose password an admin reset, must choose its
+  own password at the next sign-in; until then its session only reaches the profile, sign-out and the password
+  change. The screen suggests a random 12-character password; the admin hands it over in person or by phone.
 
 **Sessions**
 - Random 192-bit tokens, stored only as SHA-256 hashes. 12-hour maximum.
@@ -63,14 +72,12 @@ restore drill, refuses to start with demo accounts.
 
 ## Still open (in order)
 
-1. **Staff account management**: an admin screen to disable a staff account and reset a forgotten password
-   (today it needs database access). Disabling must sign the account out everywhere.
-2. **Zod 4 upgrade**: `npm audit` reports a memory-exhaustion issue in zod 3 for oversized collections
+1. **Zod 4 upgrade**: `npm audit` reports a memory-exhaustion issue in zod 3 for oversized collections
    (GHSA-mrhx-c7xc-m3w5). Mitigated by the 1 MB body limit and the size limits on every list; the upgrade
    changes validation messages, which the French translations depend on, so it is its own change.
-3. **Alerts on attacks**: notify the distributor admin when an account is locked or many sign-ins fail.
-4. **Backups encrypted with our own key** (Litestream `age` encryption) in addition to the storage provider's.
-5. **External penetration test** (below), then fix what it finds before real money.
+2. **Alerts on attacks**: notify the distributor admin when an account is locked or many sign-ins fail.
+3. **Backups encrypted with our own key** (Litestream `age` encryption) in addition to the storage provider's.
+4. **External penetration test** (below), then fix what it finds before real money.
 
 ## Penetration test scope (for the tester)
 

@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { z, ZodError } from 'zod';
 import { DISTRIBUTOR, authenticate, changePassword, login, logout, openSession, requireRole, type Actor } from './auth.js';
 import * as twoStep from './two-step.js';
+import * as staff from './services/staff.js';
 import type { Ctx } from './context.js';
 import { AppError } from './errors.js';
 import { localize, localizePayload, localizeValidation, requestLang } from './i18n.js';
@@ -84,10 +85,15 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
 
   const twoStepRequired = (role: Actor['role']) => twoStep.requiredFor(ctx, role);
   const twoStepHooks = { ticket: (userId: number, deviceId: string | null) => twoStep.issueTicket(ctx.db, userId, deviceId), required: twoStepRequired };
+  const PASSWORD_ROUTES = new Set(['/api/me', '/api/auth/logout', '/api/auth/password']);
   const SETUP_ROUTES = new Set(['/api/me', '/api/auth/logout', '/api/auth/two-step', '/api/auth/two-step/setup', '/api/auth/two-step/enable']);
   const bearer = (req: FastifyRequest) => req.headers.authorization?.replace(/^Bearer\s+/i, '');
   const auth = async (req: FastifyRequest) => {
     req.actor = authenticate(ctx.db, bearer(req), req.headers['x-background'] === '1', twoStepRequired);
+    // A temporary password from an admin: only the profile, sign-out and the password change are open.
+    if (req.actor.mustChangePassword && !PASSWORD_ROUTES.has(req.routeOptions.url ?? '')) {
+      throw new AppError(403, 'password_change_required', 'Choose your own password to continue');
+    }
     // Required but not set up yet: only the profile, sign-out and the two-step set-up are open.
     if (req.actor.twoStepSetup && !SETUP_ROUTES.has(req.routeOptions.url ?? '')) {
       throw new AppError(403, 'two_step_setup_required', 'Set up two-step sign-in to continue');
@@ -177,10 +183,14 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
     });
     api.post('/api/stations', async (req) => admin.createStation(ctx, req.actor, body(z.object({ name: z.string().min(2), address: z.string().optional() }), req)));
     api.post('/api/terminals', async (req) => admin.createTerminal(ctx, req.actor, body(z.object({ stationId: id, label: z.string().min(2) }), req)));
-    api.get('/api/users', async (req) => {
-      requireRole(req.actor, ['dist_admin']);
-      return ctx.db.all("SELECT id, name, login, role, company_id, station_id, status, totp_enabled_at IS NOT NULL AS two_step FROM users WHERE role != 'employee' ORDER BY role, name");
+    api.get('/api/users', async (req) => staff.listStaff(ctx, req.actor));
+    api.post('/api/users/:id/status', async (req) => {
+      const b = body(z.object({ active: z.boolean(), reason: z.string().max(500).optional() }), req);
+      return staff.setActive(ctx, req.actor, params(req), b.active, b.reason);
     });
+    api.post('/api/users/:id/password', async (req) =>
+      staff.resetPassword(ctx, req.actor, params(req), body(z.object({ temporary: z.string().min(1).max(200) }), req).temporary));
+    api.post('/api/users/:id/unlock', async (req) => staff.unlock(ctx, req.actor, params(req)));
     api.post('/api/users', async (req) =>
       admin.createUser(ctx, req.actor, body(z.object({
         name: z.string().min(2), login: z.string().min(3).max(120), password: z.string().max(200).superRefine((p, c) => {

@@ -20,6 +20,8 @@ export interface Actor {
   deviceId: string | null;
   /** Two-step sign-in is required for this account but not set up yet: only the set-up screens are open. */
   twoStepSetup?: boolean;
+  /** Signed in with a temporary password from an admin: only the password change is open. */
+  mustChangePassword?: boolean;
 }
 
 export const DISTRIBUTOR: Role[] = ['dist_admin', 'dist_treasury', 'dist_approver'];
@@ -151,6 +153,7 @@ export function actorFor(db: Db, userId: number, terminalId: number | null, devi
     employeeId: emp?.id ?? null,
     terminalId,
     deviceId,
+    ...(u.must_change_password ? { mustChangePassword: true } : {}),
   };
 }
 
@@ -204,7 +207,7 @@ export function changePassword(db: Db, actor: Actor, token: string, current: str
   if (problem) throw badRequest('weak_password', problem);
   if (verifySecret(next, user.password_hash)) throw badRequest('weak_password', 'Choose a password different from the current one');
   db.tx(() => {
-    db.run('UPDATE users SET password_hash = ? WHERE id = ?', hashSecret(next), actor.userId);
+    db.run('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?', hashSecret(next), actor.userId);
     const others = db.run('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?', actor.userId, sha256(token)).changes;
     db.audit(actor.userId, 'password.change', 'user', actor.userId, { other_sessions_ended: others });
   });
