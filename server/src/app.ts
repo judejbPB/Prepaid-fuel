@@ -2,6 +2,7 @@ import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { existsSync } from 'node:fs';
 import { z, ZodError } from 'zod';
+import './validation.js';
 import { DISTRIBUTOR, authenticate, changePassword, login, logout, openSession, requireRole, type Actor } from './auth.js';
 import * as twoStep from './two-step.js';
 import * as staff from './services/staff.js';
@@ -195,7 +196,7 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
       admin.createUser(ctx, req.actor, body(z.object({
         name: z.string().min(2), login: z.string().min(3).max(120), password: z.string().max(200).superRefine((p, c) => {
           const problem = passwordProblem(p);
-          if (problem) c.addIssue({ code: z.ZodIssueCode.custom, message: problem });
+          if (problem) c.addIssue({ code: 'custom', message: problem });
         }),
         role: z.enum(['dist_admin', 'dist_treasury', 'dist_approver', 'co_preparer', 'co_approver', 'st_manager', 'st_attendant']),
         companyId: id.optional(), stationId: id.optional(),
@@ -287,7 +288,7 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
     api.get('/api/accounting/sage/settings', async (req) => sage.getSettings(ctx, req.actor));
     api.post('/api/accounting/sage/settings', async (req) => sage.saveSettings(ctx, req.actor, body(z.object({
       journal: z.string().optional(),
-      accounts: z.record(z.string()).refine(fewKeys(100), 'Too many entries').optional(),
+      accounts: z.record(z.string(), z.string()).refine(fewKeys(100), 'Too many entries').optional(),
       companies: z.array(z.object({ id, tiers: z.string() })).max(2000).optional(),
       stations: z.array(z.object({ id, section: z.string() })).max(2000).optional(),
     }), req)));

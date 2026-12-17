@@ -59,8 +59,10 @@ refunds; append-only double-entry ledger with daily balance checks; audit trail;
   location for this site only), `Cross-Origin-Opener-Policy`. HSTS from Caddy in production and on Vercel.
   The list lives in `server/src/security-headers.json`, shared by the server and the Vercel build.
 - API responses are `Cache-Control: no-store`.
-- Every request body is validated (zod) with size limits on every list; bodies are capped at 1 MB (4 MB for
-  statement uploads).
+- Every request body is validated (zod 4.6.7 or later, past GHSA-mrhx-c7xc-m3w5) with size limits on every
+  list; bodies are capped at 1 MB (4 MB for statement uploads). Validation messages keep one stable English
+  wording (`server/src/validation.ts`, pinned by `server/test/validation.test.ts`) that the French translations
+  match.
 - A test (`server/test/security.test.ts`) calls every API route without signing in and fails if any answers
   anything but 401, so a new route cannot ship unprotected by mistake.
 
@@ -72,12 +74,9 @@ restore drill, refuses to start with demo accounts.
 
 ## Still open (in order)
 
-1. **Zod 4 upgrade**: `npm audit` reports a memory-exhaustion issue in zod 3 for oversized collections
-   (GHSA-mrhx-c7xc-m3w5). Mitigated by the 1 MB body limit and the size limits on every list; the upgrade
-   changes validation messages, which the French translations depend on, so it is its own change.
-2. **Alerts on attacks**: notify the distributor admin when an account is locked or many sign-ins fail.
-3. **Backups encrypted with our own key** (Litestream `age` encryption) in addition to the storage provider's.
-4. **External penetration test** (below), then fix what it finds before real money.
+1. **Alerts on attacks**: notify the distributor admin when an account is locked or many sign-ins fail.
+2. **Backups encrypted with our own key** (Litestream `age` encryption) in addition to the storage provider's.
+3. **External penetration test** (below), then fix what it finds before real money.
 
 ## Penetration test scope (for the tester)
 
