@@ -13,6 +13,7 @@ import { fr as stationPerf } from './station-perf';
 import { fr as stationMap } from './station-map';
 import { fr as twoStep } from './two-step';
 import { fr as staff } from './staff';
+import { fr as restrictions } from './restrictions';
 
 // Shared words (common) win over a screen's own choice, so a term reads the same everywhere.
-export const FR: Record<string, string> = { ...accounting, ...alerts, ...assistant, ...reports, ...usage, ...stationPerf, ...stationMap, ...twoStep, ...staff, ...audit, ...distributor, ...corporate, ...station, ...employee, ...common };
+export const FR: Record<string, string> = { ...accounting, ...alerts, ...assistant, ...reports, ...usage, ...stationPerf, ...stationMap, ...twoStep, ...staff, ...restrictions, ...audit, ...distributor, ...corporate, ...station, ...employee, ...common };

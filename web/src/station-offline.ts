@@ -19,13 +19,28 @@ export interface PackEmployee {
   public_key_jwk: JsonWebKey;
   verifier: string;
   available_minor: number;
+  /** The company's rules for this driver at this station (absent in packs from before restrictions). */
+  rules?: {
+    grades: string[] | null;
+    station_allowed: boolean;
+    per_fill_minor: number | null;
+    daily_minor: number | null;
+    monthly_minor: number | null;
+    plate: string | null;
+    plate_required: boolean;
+    spent_day_minor: number;
+    spent_month_minor: number;
+  };
 }
 
 export interface OfflinePack {
   generated_at: string;
   valid_until: string;
   terminal_id: number;
+  station_id?: number;
   station_name: string;
+  /** Haiti calendar day of the download (YYYY-MM-DD): the rules' spent amounts belong to it. */
+  day?: string;
   limits: { per_employee_minor: number; terminal_minor: number; max_pin_failures: number; challenge_rotate_seconds: number };
   employees: PackEmployee[];
   prices: Record<string, Record<string, { price_minor: number; currency: string }>>;
@@ -49,6 +64,7 @@ export interface LocalRequest {
   challenge: string | null;
   status: 'pending' | 'approved' | 'completed' | 'cancelled' | 'expired';
   station_name: string;
+  station_id?: number;
   shift_id: number;
   pump: number;
   grade: string;
@@ -58,6 +74,7 @@ export interface LocalRequest {
   employee_id?: number;
   employee_name?: string;
   company_name?: string;
+  vehicle_plate?: string | null;
   price_minor?: number;
   currency?: string;
   approved_minor?: number;
@@ -98,8 +115,31 @@ const randomHex = (bytes: number) => Array.from(crypto.getRandomValues(new Uint8
 const newNonce = () => toB64url(crypto.getRandomValues(new Uint8Array(9)));
 const encodeChallenge = (r: LocalRequest) =>
   CHALLENGE_PREFIX + toB64url(new TextEncoder().encode(JSON.stringify({
-    c: r.code, n: r.nonce, s: r.station_name, p: r.pump, g: r.grade, a: r.requested_minor, q: r.requested_mgal,
+    c: r.code, n: r.nonce, s: r.station_name, i: r.station_id, p: r.pump, g: r.grade, a: r.requested_minor, q: r.requested_mgal,
   })));
+
+const dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Port-au-Prince', year: 'numeric', month: '2-digit', day: '2-digit' });
+/** Haiti calendar day; driver caps reset at local midnight and on the 1st. */
+export const haitiDay = (d = new Date()) => dayFmt.format(d);
+
+/**
+ * The company's rules for the driver, from the pack. Used today and this month = the server's figures at
+ * download (when still the same day / month) plus everything this terminal approved offline since.
+ */
+function ruleProblem(pack: OfflinePack, emp: PackEmployee, grade: string, amount: number, offlineSpent: number): string | null {
+  const r = emp.rules;
+  if (!r) return null;
+  if (r.plate_required && !r.plate) return t('This driver has no vehicle plate on file. The company must add one before fueling.');
+  if (r.grades && !r.grades.includes(grade)) return t('This driver is not allowed this fuel type');
+  if (!r.station_allowed) return t('This driver is not allowed to fuel at this station');
+  if (r.per_fill_minor !== null && amount > r.per_fill_minor) return t('Over this driver’s limit per fill-up');
+  const today = haitiDay();
+  const day = (pack.day === today ? r.spent_day_minor : 0) + offlineSpent;
+  const month = (pack.day?.slice(0, 7) === today.slice(0, 7) ? r.spent_month_minor : 0) + offlineSpent;
+  if (r.daily_minor !== null && day + amount > r.daily_minor) return t('Over this driver’s daily limit');
+  if (r.monthly_minor !== null && month + amount > r.monthly_minor) return t('Over this driver’s monthly limit');
+  return null;
+}
 
 // ------------------------------------------------------------------ requests
 
@@ -113,7 +153,7 @@ export function createLocalRequest(pack: OfflinePack, shiftId: number, input: { 
     id: `local-${randomHex(8)}`, local: true,
     code: `OF${pack.terminal_id}-${randomHex(4).toUpperCase()}`,
     nonce: newNonce(), prev_nonce: null, nonce_at: new Date().toISOString(), challenge: null,
-    status: 'pending', station_name: pack.station_name, shift_id: shiftId, pump: input.pump, grade: input.grade,
+    status: 'pending', station_name: pack.station_name, station_id: pack.station_id, shift_id: shiftId, pump: input.pump, grade: input.grade,
     requested_minor: minor, requested_mgal: mgal,
     expires_at: new Date(Date.now() + 180_000).toISOString(),
   };
@@ -185,6 +225,8 @@ export async function authorizeLocal(pack: OfflinePack, r: LocalRequest, raw: st
   const gallons = r.requested_mgal ?? Math.floor((r.requested_minor! * 1000) / price.price_minor);
   if (amount > tok.m) throw new OfflineError(t('The price changed since the phone last synced. Connect the phone once and try again.'));
   const spent = state.spent[emp.employee_id] ?? 0;
+  const problem = ruleProblem(pack, emp, r.grade, amount, spent);
+  if (problem) throw new OfflineError(problem);
   if (amount > emp.available_minor - spent) throw new OfflineError(t('Balance too low for this amount'));
   if (spent + amount > pack.limits.per_employee_minor) throw new OfflineError(t('Over the offline limit for this employee. Wait for the connection to return.'));
   if (state.terminalTotal + amount > pack.limits.terminal_minor) throw new OfflineError(t('This terminal reached its offline limit. Wait for the connection to return.'));
@@ -197,6 +239,7 @@ export async function authorizeLocal(pack: OfflinePack, r: LocalRequest, raw: st
   });
   return save({
     ...r, status: 'approved', challenge: null, employee_id: emp.employee_id, employee_name: emp.name, company_name: emp.company_name,
+    vehicle_plate: emp.rules?.plate ?? null,
     price_minor: price.price_minor, currency: price.currency, approved_minor: amount, approved_mgal: gallons,
     token: raw, approved_at: new Date().toISOString(),
   });

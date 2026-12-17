@@ -308,6 +308,7 @@ function RequestFlow({ active, setActive, mode: connection, pack, shiftId }: { a
             <h3>{t('Approved — dispense now')}</h3>
             <div className="banner ok mt"><span className="grow">{active.employee_name} · {active.company_name} {t('approved')} <b>{money(active.approved_minor, active.currency)}</b>
               {' '}{t('= {gallons} gal {grade} at {price}/gal, pump {pump}.', { gallons: gal(active.approved_mgal, 2), grade: cap(active.grade), price: money(active.price_minor, active.currency), pump: active.pump })}</span></div>
+            {active.vehicle_plate && <div className="banner mt" data-testid="plate-check">{t('Check the vehicle plate before fueling:')} <b className="mono" style={{ fontSize: 20, marginLeft: 6 }}>{active.vehicle_plate}</b></div>}
             <div className="small muted mt">{t('Pump display shows')}</div>
             <div className="seg" style={{ marginTop: 6 }}>
               <button className={dispMode === 'amount' ? 'on' : ''} onClick={() => { setDispMode('amount'); setDispensed(String(active.approved_minor / 100)); }}>{t('Amount (HTG)')}</button>
@@ -325,7 +326,7 @@ function RequestFlow({ active, setActive, mode: connection, pack, shiftId }: { a
           {step === 4 && <>
             <h3>{active.status === 'completed' ? t('Redeemed') : cap(active.status)}</h3>
             {active.status === 'completed'
-              ? <p className="mt"><b style={{ fontSize: 22 }}>{money(active.charged_minor, active.currency)}</b> · {gal(active.dispensed_mgal, 2)} gal {cap(active.grade)} · {t('pump {n}', { n: active.pump })} · {active.employee_name}</p>
+              ? <p className="mt"><b style={{ fontSize: 22 }}>{money(active.charged_minor, active.currency)}</b> · {gal(active.dispensed_mgal, 2)} gal {cap(active.grade)} · {t('pump {n}', { n: active.pump })} · {active.employee_name}{active.vehicle_plate ? ` · ${active.vehicle_plate}` : ''}</p>
               : <p className="mt muted">{t('The request was {status}. Create a new one.', { status: cap(active.status).toLowerCase() })}</p>}
             <button className="mt" onClick={() => { setActive(null); setQty(''); setField('qty'); }}>{t('New request')}</button>
           </>}

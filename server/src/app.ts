@@ -6,6 +6,7 @@ import './validation.js';
 import { DISTRIBUTOR, authenticate, changePassword, login, logout, openSession, requireRole, type Actor } from './auth.js';
 import * as twoStep from './two-step.js';
 import * as staff from './services/staff.js';
+import * as restrictions from './restrictions.js';
 import type { Ctx } from './context.js';
 import { AppError } from './errors.js';
 import { localize, localizePayload, localizeValidation, requestLang } from './i18n.js';
@@ -142,7 +143,7 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
     api.get('/api/me', async (req) => {
       const a = req.actor;
       const extra = {
-        company: a.companyId ? ctx.db.get('SELECT id, name, status FROM companies WHERE id = ?', a.companyId) : null,
+        company: a.companyId ? ctx.db.get('SELECT id, name, status, require_plate FROM companies WHERE id = ?', a.companyId) : null,
         station: a.stationId ? ctx.db.get('SELECT id, name, status FROM stations WHERE id = ?', a.stationId) : null,
       };
       return { ...a, ...extra };
@@ -344,6 +345,17 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
         companyId: params(req),
         ...body(z.object({ name: z.string().min(2), dept: z.string().optional(), phone: z.string().min(8), password: z.string().min(8) }), req),
       }));
+    // Driver restrictions (company approver or distributor admin). null clears a rule.
+    api.post('/api/employees/:id/restrictions', async (req) => {
+      const cap = z.number().positive().max(1e9).nullable();
+      const b = body(z.object({
+        grades: z.array(grade).max(2).nullable(), stationIds: z.array(id).max(500).nullable(),
+        perFill: cap, daily: cap, monthly: cap, plate: z.string().max(20).nullable(),
+      }), req);
+      return restrictions.setRules(ctx, req.actor, params(req), b);
+    });
+    api.post('/api/companies/:id/require-plate', async (req) =>
+      restrictions.setRequirePlate(ctx, req.actor, params(req), body(z.object({ required: z.boolean() }), req).required));
     api.post('/api/employees/:id/recover', async (req) =>
       admin.recoverEmployee(ctx, req.actor, params(req), body(z.object({
         resetPin: z.boolean().default(false), resetDevice: z.boolean().default(false), tempPassword: z.string().min(8).optional(),

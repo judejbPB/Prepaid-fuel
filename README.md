@@ -131,9 +131,24 @@ On reconnect, queued sales sync automatically and idempotently (a resend never d
 re-verifies everything. Each phone approval counter is accepted once across all terminals, so a code
 reused at two stations is rejected. If an employee spent the same balance offline at two stations, the
 gap is charged to the company's unallocated funds; anything still uncovered opens an `offline_shortfall`
-exception. Sales that fail verification open an `offline_rejected` exception, which a manager acknowledges
-with maker-checker. Shift close is blocked until the queue is synced, so reconciliation always includes
+exception. Sales that fail verification open an `offline_rejected` exception. A manager acknowledges these
+offline reviews with a note, and a second person approves. Shift close is blocked until the queue is synced, so reconciliation always includes
 offline sales.
+
+### Driver restrictions
+A company approver sets, per driver (Employees → *Restrictions*): the fuel types allowed, the stations
+allowed, caps per fill-up, per day and per month (HTG, Haiti calendar), and the vehicle plate. A company can
+also require a plate for every driver. The rules are checked:
+
+- **online**, when the station submits the phone's approval: a refused fueling never reserves money;
+- **offline**, by the terminal from its pack (the rules narrowed to that station, plus what the driver used
+  that day and month at download time, plus the terminal's own offline sales);
+- **at sync**, again on the server. A sale that broke a rule changed after the download is still posted (the
+  fuel is in the tank) and opens an `offline_restriction` exception for review.
+
+The attendant sees the plate before fueling, and it is stored on each fueling and its receipt. The driver's
+phone shows the rules and what is left today and this month, and refuses to sign a request it knows breaks
+them. Every change is in the audit log with the rules before and after.
 
 ### Controls
 - **Maker-checker** wherever money moves: the person who matches a deposit can't activate it;

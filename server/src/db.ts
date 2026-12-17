@@ -389,7 +389,7 @@ CREATE TABLE IF NOT EXISTS redemptions (
 
 CREATE TABLE IF NOT EXISTS exceptions (
   id INTEGER PRIMARY KEY,
-  kind TEXT NOT NULL CHECK (kind IN ('shift_variance','dispute','adjustment','offline_shortfall','offline_rejected')),
+  kind TEXT NOT NULL CHECK (kind IN ('shift_variance','dispute','adjustment','offline_shortfall','offline_rejected','offline_restriction')),
   status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','proposed','resolved','rejected')),
   ref_type TEXT NOT NULL,
   ref_id INTEGER NOT NULL,
@@ -439,6 +439,15 @@ export class Db {
     this.addColumns('terminals', { activation_expires_at: 'TEXT' });
     // Two-step sign-in (two-step.ts).
     this.addColumns('users', { must_change_password: 'INTEGER NOT NULL DEFAULT 0' });
+    // Driver restrictions, set by the company: fuel types, stations, spending caps and vehicle plate. NULL means
+    // no restriction. The plate is copied onto each fueling so the record shows the vehicle at the time.
+    this.addColumns('employees', {
+      allowed_grades: 'TEXT', station_ids: 'TEXT', per_fill_cap_minor: 'INTEGER', daily_cap_minor: 'INTEGER',
+      monthly_cap_minor: 'INTEGER', vehicle_plate: 'TEXT',
+    });
+    this.addColumns('companies', { require_plate: 'INTEGER NOT NULL DEFAULT 0' });
+    this.addColumns('redemptions', { vehicle_plate: 'TEXT' });
+    this.allowExceptionKind('offline_restriction');
     this.addColumns('users', { totp_secret: 'TEXT', totp_pending: 'TEXT', totp_enabled_at: 'TEXT', totp_last_step: 'INTEGER' });
     this.raw.exec(`
       CREATE TABLE IF NOT EXISTS recovery_codes (
@@ -455,6 +464,33 @@ export class Db {
         tries INTEGER NOT NULL DEFAULT 0,
         expires_at TEXT NOT NULL
       );`);
+  }
+
+  /**
+   * Databases created before a new exception kind existed have the old CHECK list. SQLite cannot change a
+   * CHECK in place, so the table is rebuilt once with the same rows (ids kept, so references still hold).
+   */
+  private allowExceptionKind(kind: string) {
+    const row = this.raw.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'exceptions'").get() as { sql: string };
+    if (row.sql.includes(`'${kind}'`)) return;
+    const created = row.sql
+      .replace(/^CREATE TABLE (IF NOT EXISTS )?"?exceptions"?/, 'CREATE TABLE exceptions_rebuilt')
+      .replace(/'offline_rejected'\)/, `'offline_rejected','${kind}')`);
+    if (!created.includes(`'${kind}'`)) throw new Error('Cannot add exception kind: unexpected table definition');
+    this.raw.exec('PRAGMA foreign_keys = OFF');
+    try {
+      this.raw.exec('BEGIN');
+      this.raw.exec(created);
+      this.raw.exec('INSERT INTO exceptions_rebuilt SELECT * FROM exceptions');
+      this.raw.exec('DROP TABLE exceptions');
+      this.raw.exec('ALTER TABLE exceptions_rebuilt RENAME TO exceptions');
+      this.raw.exec('COMMIT');
+    } catch (err) {
+      this.raw.exec('ROLLBACK');
+      throw err;
+    } finally {
+      this.raw.exec('PRAGMA foreign_keys = ON');
+    }
   }
 
   private addColumns(table: string, columns: Record<string, string>) {

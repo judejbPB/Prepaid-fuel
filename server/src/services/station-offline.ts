@@ -6,6 +6,7 @@ import {
   decodeResponse, offlineVerifier, tokenMessage, verifyOfflineProof, verifyPinProof, verifySignature,
 } from '../offline.js';
 import { GRADES } from '../units.js';
+import { localDay, rulesOf, spentOf, VIOLATION_MESSAGE, violation } from '../restrictions.js';
 import { consumeCounter, counterUsed, recordPinFailure } from './redemption.js';
 
 /**
@@ -34,14 +35,19 @@ export function offlinePack(ctx: Ctx, actor: Actor) {
   const { terminal, station } = terminalContext(ctx, actor);
   if (terminal.status !== 'active' || station.status !== 'active') throw forbidden('This terminal or station is frozen');
   const rows = ctx.db.all(
-    `SELECT e.id AS employee_id, e.name, e.company_id, c.name AS company_name, d.id AS key_id, d.public_key_jwk, d.pin_key
+    `SELECT e.id AS employee_id, e.name, e.company_id, c.name AS company_name, d.id AS key_id, d.public_key_jwk, d.pin_key,
+            e.allowed_grades, e.station_ids, e.per_fill_cap_minor, e.daily_cap_minor, e.monthly_cap_minor, e.vehicle_plate, c.require_plate
        FROM employees e
        JOIN employee_devices d ON d.employee_id = e.id AND d.status = 'active'
        JOIN companies c ON c.id = e.company_id
       WHERE e.status = 'active' AND c.status = 'active'
         AND (e.pin_locked_until IS NULL OR e.pin_locked_until <= datetime('now'))`,
   );
-  const employees = rows.map((r) => ({
+  const now = new Date();
+  const employees = rows.map((r) => {
+    const rules = rulesOf(r, r);
+    const spent = spentOf(ctx, r.employee_id, now);
+    return {
     employee_id: r.employee_id,
     name: r.name,
     company_id: r.company_id,
@@ -50,12 +56,25 @@ export function offlinePack(ctx: Ctx, actor: Actor) {
     public_key_jwk: JSON.parse(r.public_key_jwk),
     verifier: offlineVerifier(Buffer.from(r.pin_key, 'base64')).toString('base64'),
     available_minor: ctx.ledger.spendable(acct.available(r.employee_id)),
-  }));
+    // The company's rules, already narrowed to this station, and what was used today and this month (Haiti
+    // time, as of the download). The terminal adds its own offline sales on top.
+    rules: {
+      grades: rules.grades,
+      station_allowed: !rules.stationIds || rules.stationIds.includes(station.id),
+      per_fill_minor: rules.perFillMinor,
+      daily_minor: rules.dailyMinor,
+      monthly_minor: rules.monthlyMinor,
+      plate: rules.plate,
+      plate_required: rules.plateRequired,
+      spent_day_minor: spent.day,
+      spent_month_minor: spent.month,
+    },
+    };
+  });
   const prices: Record<number, Record<string, { price_minor: number; currency: string }>> = {};
   for (const c of ctx.db.all('SELECT company_id, grade, price_minor, currency FROM contracts WHERE active = 1')) {
     (prices[c.company_id] ??= {})[c.grade] = { price_minor: c.price_minor, currency: c.currency };
   }
-  const now = new Date();
   const validUntil = new Date(now.getTime() + ctx.config.offlinePackHours * 3_600_000);
   ctx.db.audit(actor.userId, 'offline.pack', 'terminal', terminal.id, { employees: employees.length });
   return {
@@ -64,6 +83,8 @@ export function offlinePack(ctx: Ctx, actor: Actor) {
     terminal_id: terminal.id,
     station_id: station.id,
     station_name: station.name,
+    /** Haiti calendar day of the download: the spent amounts above belong to this day and its month. */
+    day: localDay(now),
     limits: {
       per_employee_minor: ctx.config.offlinePerEmployeeMinor,
       terminal_minor: ctx.config.offlineTerminalMinor,
@@ -180,6 +201,13 @@ function syncOne(ctx: Ctx, actor: Actor, terminal: any, station: any, sale: Offl
     return reject('wrong PIN', emp.company_id, { employeeId: emp.id });
   }
 
+  // The company's rules as they stand now, against what the driver had used that day. The terminal checked its
+  // pack, so a break means the rules changed after the download (or the pack was tampered with): the fuel is
+  // already in the tank, so the sale is posted and the company and Bandari review it.
+  const company = ctx.db.get('SELECT * FROM companies WHERE id = ?', emp.company_id);
+  const broken = violation(rulesOf(emp, company), { stationId: station.id, grade: sale.grade, amountMinor: sale.chargedMinor },
+    spentOf(ctx, emp.id, new Date(sale.approvedAt)));
+
   return ctx.db.tx(() => {
     consumeCounter(ctx, device.id, token.t, sale.code);
     // Funds: the employee's balance first, then the company's unallocated pool for any double-spend.
@@ -207,13 +235,21 @@ function syncOne(ctx: Ctx, actor: Actor, terminal: any, station: any, sale: Offl
       `INSERT INTO redemptions (code, station_id, terminal_id, shift_id, attendant_id, pump, grade, requested_mgal, requested_minor,
                                 challenge_nonce, nonce_at, status, employee_id, company_id, device_key_id, offline, client_id,
                                 price_minor, currency, approved_minor, approved_mgal, dispensed_mgal, charged_minor,
-                                confirm_entry_id, expires_at, created_at, approved_at, completed_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?, 'completed', ?,?,?, 1, ?, ?,?,?,?,?,?, ?, ?,?,?,?)`,
+                                confirm_entry_id, expires_at, created_at, approved_at, completed_at, vehicle_plate)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?, 'completed', ?,?,?, 1, ?, ?,?,?,?,?,?, ?, ?,?,?,?,?)`,
       sale.code, station.id, terminal.id, shift.id, shift.attendant_id, sale.pump, sale.grade, sale.requestedMgal, sale.requestedMinor,
       sale.nonce, sqlTime(sale.approvedAt), emp.id, emp.company_id, device.id, sale.clientId,
       sale.priceMinor, sale.currency, sale.approvedMinor, sale.approvedMgal, sale.dispensedMgal, sale.chargedMinor,
       entryId, sqlTime(sale.completedAt), sqlTime(sale.approvedAt), sqlTime(sale.approvedAt), sqlTime(sale.completedAt),
+      emp.vehicle_plate ?? null,
     ).id;
+    if (broken) {
+      openException(
+        ctx, 'offline_restriction', sale, station.id, emp.company_id,
+        `${station.name}: offline sale to ${emp.name} outside the driver's restrictions (${broken})`,
+        { rule: broken, message: VIOLATION_MESSAGE[broken], chargedMinor: sale.chargedMinor, grade: sale.grade, employeeId: emp.id, redemptionId }, actor.userId,
+      );
+    }
     let exceptionId: number | null = null;
     if (shortfall > 0) {
       exceptionId = openException(

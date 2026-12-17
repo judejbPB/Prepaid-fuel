@@ -7,6 +7,7 @@ import { gallonsFor, GRADES, nowIso, toMgal, toMinor, valueOf } from '../units.j
 import {
   decodeResponse, encodeChallenge, tokenMessage, verifyOfflineProof, verifyPinProof, verifySignature,
 } from '../offline.js';
+import { enforce } from '../restrictions.js';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from({ length: 10 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
@@ -151,7 +152,7 @@ export function getRedemption(ctx: Ctx, id: number) {
     ...rest,
     // Only an open request exposes its challenge; it is shown as the terminal QR.
     challenge: r.status === 'pending'
-      ? encodeChallenge({ c: r.code, n: challenge_nonce, s: r.station_name, p: r.pump, g: r.grade, a: r.requested_minor, q: r.requested_mgal })
+      ? encodeChallenge({ c: r.code, n: challenge_nonce, s: r.station_name, i: r.station_id, p: r.pump, g: r.grade, a: r.requested_minor, q: r.requested_mgal })
       : null,
   };
 }
@@ -306,6 +307,8 @@ export function authorizeRequest(ctx: Ctx, actor: Actor, id: number, rawToken: s
     if (priced.amount > token.m) {
       throw conflict('price_changed', 'The price changed since the phone last synced. Connect the phone once and try again.');
     }
+    // The company's rules for this driver: fuel type, station, caps, vehicle plate.
+    enforce(ctx, emp, company, { stationId: red.station_id, grade: red.grade, amountMinor: priced.amount });
     const picks = ctx.ledger.pickFifo(acct.available(emp.id), priced.amount);
     const lines: Line[] = picks.flatMap((p) => [
       { account: acct.available(emp.id), unit: p.currency, lotId: p.lotId, debit: p.amount },
@@ -319,9 +322,10 @@ export function authorizeRequest(ctx: Ctx, actor: Actor, id: number, rawToken: s
     // Single use: the conditional update guarantees only one approval wins.
     const upd = ctx.db.run(
       `UPDATE redemptions SET status = 'approved', employee_id = ?, company_id = ?, device_key_id = ?, reserve_entry_id = ?,
-              approved_at = ?, price_minor = ?, currency = ?, approved_minor = ?, approved_mgal = ?
+              approved_at = ?, price_minor = ?, currency = ?, approved_minor = ?, approved_mgal = ?, vehicle_plate = ?
         WHERE id = ? AND status = 'pending'`,
-      emp.id, emp.company_id, device.id, entryId, nowIso(), priced.price, priced.currency, priced.amount, priced.gallons, red.id,
+      emp.id, emp.company_id, device.id, entryId, nowIso(), priced.price, priced.currency, priced.amount, priced.gallons,
+      emp.vehicle_plate ?? null, red.id,
     );
     if (upd.changes !== 1) throw conflict('not_pending', 'Request already used');
     ctx.db.audit(actor.userId, 'redemption.authorize', 'redemption', red.id, { employee: emp.id, device: device.id, counter: token.t, amount: priced.amount });

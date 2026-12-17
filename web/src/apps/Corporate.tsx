@@ -8,6 +8,7 @@ import { Authed, Empty, Kpi, Modal, PageHead, Shell, Status, useAction, useLoad,
 import { NewFundingModal } from './Distributor';
 import { RefundsTable } from './finance';
 import { t } from '../i18n';
+import { RestrictionsModal, RulesChips } from './restrictions';
 
 const c = api('corporate');
 
@@ -209,7 +210,7 @@ function BatchBuilder({ onClose, onDone }: { onClose: () => void; onDone: () => 
             ))}
           </tbody></table>
         </div>
-        <p className="small muted">{t('{n} employees', { n: lines.length })} · {money(Math.round(total * 100))}. {t('Employees can spend it on diesel or gasoline. Nothing moves until the batch is posted.')}</p>
+        <p className="small muted">{t('{n} employees', { n: lines.length })} · {money(Math.round(total * 100))}. {t('Each employee spends it within their restrictions (fuel type, stations, limits). Nothing moves until the batch is posted.')}</p>
         <button disabled={busy || !lines.length || lines.some((l: any) => !(l.amount > 0))} onClick={submit}>{t('Save draft')}</button>
       </div>
     </Modal>
@@ -222,26 +223,43 @@ function Employees() {
   const [adding, setAdding] = useState(false);
   const [recovering, setRecovering] = useState<any>(null);
   const [returning, setReturning] = useState<any>(null);
+  const [restricting, setRestricting] = useState<any>(null);
+  const [requirePlate, setRequirePlate] = useState(!!me.company?.require_plate);
   const { busy, run } = useAction();
   const approver = me.role === 'co_approver';
+  const togglePlate = async () => {
+    const next = !requirePlate;
+    const res = await run(() => c.post(`/api/companies/${me.companyId}/require-plate`, { required: next }));
+    if (!res) return;
+    setRequirePlate(next);
+    reload();
+    if (next && res.driversWithoutPlate > 0) alert(t('{n} active drivers have no plate yet. They cannot fuel until you add one under Restrictions.', { n: res.driversWithoutPlate }));
+  };
   const freeze = async (e: any) => {
     if (await run(() => c.post('/api/freeze', { entity: 'employee', id: e.id, frozen: e.status !== 'frozen', reason: 'Company request' }), e.status === 'frozen' ? t('Wallet reactivated') : t('Wallet frozen'))) reload();
   };
   return (
     <>
-      <PageHead eyebrow={t('Roster')} title={t('Employees')}><button onClick={() => setAdding(true)}>{t('Add employee')}</button></PageHead>
+      <PageHead eyebrow={t('Roster')} title={t('Employees')}>
+        {approver && <label className="row small" style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+          <input type="checkbox" style={{ width: 'auto' }} checked={requirePlate} disabled={busy} onChange={togglePlate} /> {t('Every driver needs a vehicle plate')}
+        </label>}
+        <button onClick={() => setAdding(true)}>{t('Add employee')}</button>
+      </PageHead>
       <div className="card white table-wrap">
         <table>
-          <thead><tr><th>{t('Name')}</th><th>{t('Dept')}</th><th>{t('Phone')}</th><th className="r">{t('Available')}</th><th>{t('Wallet')}</th><th>{t('Status')}</th><th></th></tr></thead>
+          <thead><tr><th>{t('Name')}</th><th>{t('Dept')}</th><th>{t('Phone')}</th><th className="r">{t('Available')}</th><th>{t('Restrictions')}</th><th>{t('Wallet')}</th><th>{t('Status')}</th><th></th></tr></thead>
           <tbody>
             {data?.map((e: any) => (
               <tr key={e.id}>
                 <td><b>{e.name}</b></td><td>{e.dept}</td>
                 <td className="mono">{e.phone} {!!e.duplicate_phone && <span className="badge warn">{t('Duplicate')}</span>}</td>
                 <td className="r num">{money(e.available_minor)}{e.reserved_minor > 0 && <div className="small muted">{t('{amount} reserved', { amount: money(e.reserved_minor) })}</div>}</td>
+                <td style={{ maxWidth: 260 }}><RulesChips r={e.restrictions} /></td>
                 <td className="small">{e.has_pin ? t('Phone secured') : t('Not set up')}{e.pin_locked ? t(' · locked') : ''}{e.device_bound ? t(' · phone bound') : ''}</td>
                 <td><Status s={e.status} /></td>
                 <td className="r">{approver && <div className="row" style={{ justifyContent: 'flex-end' }}>
+                  <button className="sm secondary" onClick={() => setRestricting(e)}>{t('Restrictions')}</button>
                   <button className="sm secondary" onClick={() => setRecovering(e)}>{t('Recovery')}</button>
                   <button className="sm ghost" onClick={() => setReturning(e)}>{t('Return balance')}</button>
                   <button className={`sm ${e.status === 'frozen' ? 'secondary' : 'ghost'}`} disabled={busy} onClick={() => freeze(e)}>{e.status === 'frozen' ? t('Unfreeze') : t('Freeze')}</button>
@@ -253,6 +271,7 @@ function Employees() {
       </div>
       {adding && <AddEmployee onClose={() => setAdding(false)} onDone={() => { setAdding(false); reload(); }} />}
       {recovering && <Recovery emp={recovering} onClose={() => setRecovering(null)} onDone={() => { setRecovering(null); reload(); }} />}
+      {restricting && <RestrictionsModal surface="corporate" emp={restricting} onClose={() => setRestricting(null)} onDone={() => { setRestricting(null); reload(); }} />}
       {returning && <ReturnBalance emp={returning} onClose={() => setReturning(null)} onDone={() => { setReturning(null); reload(); }} />}
     </>
   );
