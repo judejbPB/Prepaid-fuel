@@ -123,8 +123,8 @@ PIN key itself), their balance at download time, company contract prices and lim
 
 - shows the same rotating challenge QR and checks the phone's answer locally: ECDSA signature, PIN proof,
   single-use counter, request code and nonce, price, and the employee's signed maximum;
-- applies offline limits: **5,000 HTG per employee per terminal** and **100,000 HTG per terminal**, never
-  above the employee's balance in the pack; the pack expires after **24 hours**;
+- applies **Bandari's offline limits** for that station (see below), never above the employee's balance in
+  the pack;
 - locks an employee locally after 5 wrong PINs and queues each completed sale on the device.
 
 On reconnect, queued sales sync automatically and idempotently (a resend never double-posts). The server
@@ -134,6 +134,27 @@ gap is charged to the company's unallocated funds; anything still uncovered open
 exception. Sales that fail verification open an `offline_rejected` exception. A manager acknowledges these
 offline reviews with a note, and a second person approves. Shift close is blocked until the queue is synced, so reconciliation always includes
 offline sales.
+
+### Offline limits (set by Bandari)
+Bandari sets the offline risk it accepts in Distributor → *Offline limits*:
+- whether offline mode is on;
+- the most per offline sale;
+- the most per driver, and how many sales per driver, between syncs;
+- the most per terminal between syncs;
+- how long an offline pack stays valid.
+
+The pilot starts at **one offline sale per driver**, **5,000 HTG per sale and per driver**, **100,000 HTG per
+terminal** and a **24-hour pack**. These are the network limits. Each station can override any of them; for
+example, give a poorly connected station more room, or turn offline off for a station under review.
+
+- **Lowering** a limit (or turning offline off) applies at once, so Bandari can react to fraud straight away.
+  **Raising** one (or turning offline back on) waits for a second person, an admin or approver who did not
+  propose it. Every change, with its reason, is in the history and the audit log.
+- Terminals get new limits with their next offline pack, within a minute of being online. A station with
+  offline turned off loses its pack and can't sell offline.
+- Synced sales are checked against the limits in the pack the terminal sold with. A sale over the limit per
+  sale, beyond the driver's sales or amount, beyond the terminal total, or made after the pack expired is
+  still posted (the fuel is in the tank). It also opens an `offline_restriction` exception for review.
 
 ### Driver restrictions
 A company approver sets, per driver (Employees → *Restrictions*): the fuel types allowed, the stations

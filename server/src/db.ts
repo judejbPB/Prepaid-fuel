@@ -407,6 +407,38 @@ CREATE TABLE IF NOT EXISTS exceptions (
   resolved_at TEXT
 );
 
+-- Offline limits Bandari sets from its console: one network row ('network') and optional station rows
+-- ('station:N') whose NULL columns inherit the network value. Raising risk needs a second person
+-- (offline_limit_changes); lowering it applies at once.
+CREATE TABLE IF NOT EXISTS offline_limits (
+  scope TEXT PRIMARY KEY,
+  station_id INTEGER REFERENCES stations(id),
+  enabled INTEGER,
+  per_sale_minor INTEGER,
+  per_driver_minor INTEGER,
+  per_driver_sales INTEGER,
+  terminal_minor INTEGER,
+  pack_hours INTEGER,
+  updated_by INTEGER REFERENCES users(id),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS offline_limit_changes (
+  id INTEGER PRIMARY KEY,
+  scope TEXT NOT NULL,
+  station_id INTEGER REFERENCES stations(id),
+  before_json TEXT NOT NULL,
+  after_json TEXT NOT NULL,
+  raises_risk INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending','applied','rejected','cancelled')),
+  reason TEXT NOT NULL,
+  proposed_by INTEGER NOT NULL REFERENCES users(id),
+  proposed_at TEXT NOT NULL DEFAULT (datetime('now')),
+  decided_by INTEGER REFERENCES users(id),
+  decided_at TEXT,
+  decision_note TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_pending_limit_change ON offline_limit_changes(scope) WHERE status = 'pending';
+
 -- Station settlement: what Bandari owes each station for fuel redeemed, settled once per fueling. Separate
 -- from the ledger's "fuel sales" (stn:N:clearing), which reports read as fuel used and which settlement leaves
 -- alone. Held items (open dispute or review, shift not reconciled) wait for a later settlement.
@@ -498,7 +530,7 @@ export class Db {
     // Terminal health for the console: last contact, the offline queue it reported, its offline pack.
     this.addColumns('terminals', {
       heartbeat_at: 'TEXT', queued_count: 'INTEGER NOT NULL DEFAULT 0', queued_oldest_at: 'TEXT', queued_minor: 'INTEGER NOT NULL DEFAULT 0',
-      pack_at: 'TEXT', pack_valid_until: 'TEXT', last_sync_at: 'TEXT',
+      pack_at: 'TEXT', pack_valid_until: 'TEXT', last_sync_at: 'TEXT', pack_limits_json: 'TEXT',
     });
     this.allowExceptionKind('offline_restriction');
     this.addColumns('users', { totp_secret: 'TEXT', totp_pending: 'TEXT', totp_enabled_at: 'TEXT', totp_last_step: 'INTEGER' });

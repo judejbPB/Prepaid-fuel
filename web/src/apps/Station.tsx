@@ -186,7 +186,8 @@ function Terminal() {
         </div>
         {!online && (offlineReady
           ? <div className="banner mt"><span className="grow small"><b>{t('No connection: offline mode.')}</b> {t('Approvals are checked on this terminal and synced when the connection returns.')}
-              {' '}{t('{n} sale(s) waiting · limits {perEmployee} per employee, {perTerminal} per terminal · offline data from {date}', { n: queued, perEmployee: money(pack!.limits.per_employee_minor), perTerminal: money(pack!.limits.terminal_minor), date: when(pack!.generated_at) })}</span></div>
+              {' '}{t('{n} sale(s) waiting · limits {perEmployee} per employee, {perTerminal} per terminal · offline data from {date}', { n: queued, perEmployee: money(pack!.limits.per_employee_minor), perTerminal: money(pack!.limits.terminal_minor), date: when(pack!.generated_at) })}
+              {pack!.limits.per_sale_minor ? <>{' · '}{t('at most {amount} per sale, {n} sale(s) per driver', { amount: money(pack!.limits.per_sale_minor), n: pack!.limits.per_employee_sales ?? 1 })}</> : null}</span></div>
           : <div className="banner bad mt"><span className="grow small"><b>{t('No connection.')}</b> {t('This terminal has no valid offline data, so it can’t approve fuelings. Reconnect once to download it.')}</span></div>)}
         {online && queued > 0 && <div className="banner mt"><span className="grow small">{t('Syncing {n} offline sale(s)…', { n: queued })}</span></div>}
         {syncNote && <div className="banner ok mt"><span className="grow small">{syncNote}</span><button className="ghost sm" onClick={() => setSyncNote(null)} aria-label={t('Dismiss')}>✕</button></div>}

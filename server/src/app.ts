@@ -9,6 +9,7 @@ import * as staff from './services/staff.js';
 import * as restrictions from './restrictions.js';
 import * as settlement from './services/settlement.js';
 import * as monitor from './services/monitoring.js';
+import * as offlineLimits from './services/offline-limits.js';
 import type { Ctx } from './context.js';
 import { AppError } from './errors.js';
 import { localize, localizePayload, localizeValidation, requestLang } from './i18n.js';
@@ -377,6 +378,34 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
       settlement.markPaid(ctx, req.actor, params(req), body(z.object({ reference: z.string().max(100) }), req).reference));
     api.post('/api/settlements/:id/cancel', async (req) =>
       settlement.cancel(ctx, req.actor, params(req), body(z.object({ reason: z.string().max(500) }), req).reason));
+    // Offline limits, set by Bandari. Raising risk needs a second person; lowering applies at once.
+    api.get('/api/offline-limits', async (req) => offlineLimits.overview(ctx, req.actor));
+    api.post('/api/offline-limits/changes', async (req) => {
+      const money = z.number().positive().max(1e9).nullable().optional();
+      const b = body(z.object({
+        stationId: id.nullable(),
+        values: z.object({
+          enabled: z.boolean().nullable().optional(), perSale: money, perDriver: money, terminal: money,
+          perDriverSales: z.number().int().positive().max(1000).nullable().optional(), packHours: z.number().int().positive().max(1000).nullable().optional(),
+        }),
+        reason: z.string().max(500),
+      }), req);
+      const v = b.values;
+      const minor = (x: number | null | undefined) => (x == null ? x : Math.round(x * 100));
+      const values: Record<string, unknown> = {};
+      if (v.enabled !== undefined) values.enabled = v.enabled;
+      if (v.perSale !== undefined) values.per_sale_minor = minor(v.perSale);
+      if (v.perDriver !== undefined) values.per_driver_minor = minor(v.perDriver);
+      if (v.terminal !== undefined) values.terminal_minor = minor(v.terminal);
+      if (v.perDriverSales !== undefined) values.per_driver_sales = v.perDriverSales;
+      if (v.packHours !== undefined) values.pack_hours = v.packHours;
+      return offlineLimits.proposeChange(ctx, req.actor, { stationId: b.stationId, values: values as any, reason: b.reason });
+    });
+    api.post('/api/offline-limits/changes/:id/decide', async (req) => {
+      const b = body(z.object({ approve: z.boolean(), note: z.string().max(500).optional() }), req);
+      return offlineLimits.decideChange(ctx, req.actor, params(req), b.approve, b.note);
+    });
+    api.post('/api/offline-limits/changes/:id/cancel', async (req) => offlineLimits.cancelChange(ctx, req.actor, params(req)));
     // Console monitoring (distributor, read-only).
     api.get('/api/monitor/summary', async (req) => monitor.summary(ctx, req.actor));
     api.get('/api/monitor/transactions', async (req) => {
