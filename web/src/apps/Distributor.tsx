@@ -10,6 +10,7 @@ import { ReportsDashboard } from './reports';
 import { CompanyUsagePicker } from './usage';
 import { StationPerformance } from './station-perf';
 import { NetworkMap } from './station-map';
+import { StaffPage, temporaryPassword } from './staff';
 import { BankStatements, RefundsTable } from './finance';
 import { ExceptionsPanel } from './shared';
 import { t } from '../i18n';
@@ -22,7 +23,7 @@ export default function Distributor() {
       <Shell surface="distributor" nav={[
         ['/distributor', t('Overview')], ['/distributor/reports', t('Reporting')], ['/distributor/usage', t('Company fuel usage')], ['/distributor/stations-performance', t('Station performance')], ['/distributor/map', t('Network map')], ['/distributor/funding', t('Funding queue')], ['/distributor/bank', t('Bank statements')],
         ['/distributor/refunds', t('Refunds')], ['/distributor/exceptions', t('Exceptions')], ['/distributor/alerts', t('Fuel alerts')],
-        ['/distributor/shifts', t('Shift reconciliation')], ['/distributor/network', t('Clients & stations')],
+        ['/distributor/shifts', t('Shift reconciliation')], ['/distributor/network', t('Clients & stations')], ['/distributor/staff', t('Staff accounts')],
         ['/distributor/ledger', t('Ledger')], ['/distributor/assistant', t('Ask the figures')], ['/distributor/accounting', t('Sage export')], ['/distributor/audit', t('Audit log')],
       ]}>
         <Routes>
@@ -34,6 +35,7 @@ export default function Distributor() {
           <Route path="alerts" element={<FuelAlerts />} />
           <Route path="shifts" element={<Shifts />} />
           <Route path="network" element={<Network />} />
+          <Route path="staff" element={<StaffPage />} />
           <Route path="ledger" element={<Ledger />} />
           <Route path="accounting" element={<SageExport />} />
           <Route path="assistant" element={<ReportsAssistant surface="distributor" />} />
@@ -292,8 +294,7 @@ function Network() {
     <>
       <PageHead eyebrow={t('Network')} title={t('Clients, stations and lots')}>
         {isAdmin && <><button onClick={() => setModal({ kind: 'company' })}>{t('Add company')}</button>
-          <button onClick={() => setModal({ kind: 'station' })}>{t('Add station')}</button>
-          <button className="secondary" onClick={() => setModal({ kind: 'user' })}>{t('Add staff user')}</button></>}
+          <button onClick={() => setModal({ kind: 'station' })}>{t('Add station')}</button></>}
       </PageHead>
       <div className="card white table-wrap">
         <h2>{t('Corporate clients')}</h2>
@@ -329,7 +330,6 @@ function Network() {
           </tbody>
         </table>
       </div>
-      {isAdmin && <StaffAccounts />}
       <div className="card white table-wrap mt">
         <h2>{t('Funded lots')}</h2>
         <table>
@@ -349,34 +349,8 @@ function Network() {
   );
 }
 
-/** Staff accounts and their two-step sign-in; an admin can reset someone's after a lost phone. */
-function StaffAccounts() {
-  const me = useMe();
-  const users = useLoad(() => d.get('/api/users'), []);
-  const { busy, run } = useAction();
-  const reset = async (u: any) => {
-    if (!confirm(t('Reset two-step sign-in for {name}? They will be signed out everywhere and set it up again at their next sign-in. Only do this after checking who is asking (in person or by phone).', { name: u.name }))) return;
-    if (await run(() => d.post(`/api/users/${u.id}/two-step/reset`), t('Two-step sign-in reset'))) users.reload();
-  };
-  return (
-    <div className="card white table-wrap mt">
-      <h2>{t('Staff accounts')}</h2>
-      <table>
-        <thead><tr><th>{t('Name')}</th><th>{t('Login')}</th><th>{t('Role')}</th><th>{t('Two-step sign-in')}</th><th></th></tr></thead>
-        <tbody>
-          {users.data?.filter((u: any) => u.role !== 'st_attendant').map((u: any) => (
-            <tr key={u.id}><td><b>{u.name}</b></td><td className="mono small">{u.login}</td><td>{roleLabel(u.role)}</td>
-              <td>{u.two_step ? <span className="badge ok">{t('Turned on')}</span> : <span className="badge">{t('Not turned on')}</span>}</td>
-              <td className="r">{u.two_step && u.id !== me.userId ? <button className="sm secondary" disabled={busy} onClick={() => reset(u)}>{t('Reset')}</button> : null}</td></tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function NetworkModal({ modal, stations, companies, onClose, onDone }: { modal: { kind: string; data?: any }; stations: any[]; companies: any[]; onClose: () => void; onDone: () => void }) {
-  const [f, setF] = useState<Record<string, string>>({ grade: 'diesel', role: 'st_attendant' });
+export function NetworkModal({ modal, stations, companies, onClose, onDone }: { modal: { kind: string; data?: any }; stations: any[]; companies: any[]; onClose: () => void; onDone: () => void }) {
+  const [f, setF] = useState<Record<string, string>>(() => ({ grade: 'diesel', role: 'st_attendant', password: modal.kind === 'user' ? temporaryPassword() : '' }));
   const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value });
   const { busy, run } = useAction();
   const [result, setResult] = useState<any>(null);
@@ -426,7 +400,8 @@ function NetworkModal({ modal, stations, companies, onClose, onDone }: { modal: 
         </>}
         {modal.kind === 'user' && <>
           <label>{t('Login')}<input onChange={set('login')} /></label>
-          <label>{t('Temporary password (8+ characters)')}<input type="password" onChange={set('password')} /></label>
+          <label>{t('Temporary password')}<input className="mono" value={f.password} onChange={set('password')} /></label>
+          <p className="small muted">{t('Give this to the person in person or by phone. They choose their own password at their first sign-in.')}</p>
           <label>{t('Role')}<select value={f.role} onChange={set('role')}>
             <option value="dist_admin">{t('Distributor admin')}</option><option value="dist_treasury">{t('Distributor treasury')}</option><option value="dist_approver">{t('Distributor approver')}</option>
             <option value="co_preparer">{t('Company preparer')}</option><option value="co_approver">{t('Company approver')}</option>

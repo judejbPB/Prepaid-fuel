@@ -110,8 +110,10 @@ export function createUser(
   if (COMPANY.includes(input.role) && !input.companyId) throw badRequest('company_required', 'Company required');
   if ((input.role === 'st_manager' || input.role === 'st_attendant') && !input.stationId) throw badRequest('station_required', 'Station required');
   const id = ctx.db.run(
-    'INSERT INTO users (name, login, password_hash, role, company_id, station_id) VALUES (?,?,?,?,?,?)',
-    input.name, input.login.toLowerCase(), hashSecret(input.password), input.role, input.companyId ?? null, input.stationId ?? null,
+    // Created by someone else, the password is a temporary one they handed over: the person chooses their own at
+    // first sign-in. Seeded accounts (no actor) are not forced.
+    'INSERT INTO users (name, login, password_hash, role, company_id, station_id, must_change_password) VALUES (?,?,?,?,?,?,?)',
+    input.name, input.login.toLowerCase(), hashSecret(input.password), input.role, input.companyId ?? null, input.stationId ?? null, actor ? 1 : 0,
   ).id;
   ctx.db.audit(actor?.userId ?? null, 'user.create', 'user', id, { login: input.login, role: input.role });
   return ctx.db.get('SELECT id, name, login, role, company_id, station_id, status FROM users WHERE id = ?', id);

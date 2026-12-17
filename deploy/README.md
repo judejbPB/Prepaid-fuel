@@ -57,8 +57,10 @@ Then:
 2. Remove `ADMIN_PASSWORD` from `.env`. It's only used to create the first account on an empty database.
 3. Set up the rest from the control center: client companies, contract prices, stations, terminals and staff.
    Distributor staff set up two-step sign-in at their first sign-in. If one of them loses their phone and their
-   recovery codes, another admin resets it under *Clients et stations → Comptes du personnel* (check who is
-   asking first). Have at least two distributor admins, so one can reset the other.
+   recovery codes, another admin resets it under *Comptes du personnel*, which is also where you disable an
+   account when someone leaves and set a temporary password when someone forgets theirs (check who is asking
+   first). New staff choose their own password at their first sign-in. Have at least two distributor admins, so
+   one can reset the other.
 4. Run the **restore drill** below once. A backup you have never restored is not yet a backup.
 
 The server refuses to start in production:

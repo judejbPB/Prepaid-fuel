@@ -438,6 +438,7 @@ export class Db {
     this.addColumns('sessions', { last_seen: 'TEXT' });
     this.addColumns('terminals', { activation_expires_at: 'TEXT' });
     // Two-step sign-in (two-step.ts).
+    this.addColumns('users', { must_change_password: 'INTEGER NOT NULL DEFAULT 0' });
     this.addColumns('users', { totp_secret: 'TEXT', totp_pending: 'TEXT', totp_enabled_at: 'TEXT', totp_last_step: 'INTEGER' });
     this.raw.exec(`
       CREATE TABLE IF NOT EXISTS recovery_codes (
