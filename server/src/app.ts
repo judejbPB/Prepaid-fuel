@@ -7,6 +7,7 @@ import { DISTRIBUTOR, authenticate, changePassword, login, logout, openSession, 
 import * as twoStep from './two-step.js';
 import * as staff from './services/staff.js';
 import * as restrictions from './restrictions.js';
+import * as settlement from './services/settlement.js';
 import type { Ctx } from './context.js';
 import { AppError } from './errors.js';
 import { localize, localizePayload, localizeValidation, requestLang } from './i18n.js';
@@ -356,6 +357,25 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
     });
     api.post('/api/companies/:id/require-plate', async (req) =>
       restrictions.setRequirePlate(ctx, req.actor, params(req), body(z.object({ required: z.boolean() }), req).required));
+    // Station settlement: treasury prepares, a second person approves, treasury records the payment.
+    const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+    api.get('/api/settlements/overview', async (req) => settlement.overview(ctx, req.actor));
+    api.get('/api/settlements/preview', async (req) => {
+      const q = z.object({ stationId: id, periodEnd: day }).parse(req.query);
+      return settlement.preview(ctx, req.actor, q.stationId, q.periodEnd);
+    });
+    api.get('/api/settlements', async (req) =>
+      settlement.listSettlements(ctx, req.actor, z.object({ stationId: id.optional() }).parse(req.query)));
+    api.get('/api/settlements/:id', async (req) => settlement.getSettlement(ctx, req.actor, params(req)));
+    api.post('/api/settlements', async (req) =>
+      settlement.prepare(ctx, req.actor, body(z.object({
+        stationId: id, periodEnd: day, overrides: z.array(id).max(5000).optional(), overrideNote: z.string().max(500).optional(),
+      }), req)));
+    api.post('/api/settlements/:id/approve', async (req) => settlement.approve(ctx, req.actor, params(req)));
+    api.post('/api/settlements/:id/pay', async (req) =>
+      settlement.markPaid(ctx, req.actor, params(req), body(z.object({ reference: z.string().max(100) }), req).reference));
+    api.post('/api/settlements/:id/cancel', async (req) =>
+      settlement.cancel(ctx, req.actor, params(req), body(z.object({ reason: z.string().max(500) }), req).reason));
     api.post('/api/employees/:id/recover', async (req) =>
       admin.recoverEmployee(ctx, req.actor, params(req), body(z.object({
         resetPin: z.boolean().default(false), resetDevice: z.boolean().default(false), tempPassword: z.string().min(8).optional(),
