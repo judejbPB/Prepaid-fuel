@@ -8,6 +8,7 @@ import {
 import { GRADES, nowIso } from '../units.js';
 import { localDay, rulesOf, spentOf, VIOLATION_MESSAGE, violation } from '../restrictions.js';
 import { consumeCounter, counterUsed, recordPinFailure } from './redemption.js';
+import { BREACH_MESSAGE, breachOf, effectiveLimits, newTally, type Tally } from './offline-limits.js';
 
 /**
  * Station offline mode.
@@ -34,6 +35,8 @@ function terminalContext(ctx: Ctx, actor: Actor) {
 export function offlinePack(ctx: Ctx, actor: Actor) {
   const { terminal, station } = terminalContext(ctx, actor);
   if (terminal.status !== 'active' || station.status !== 'active') throw forbidden('This terminal or station is frozen');
+  const limits = effectiveLimits(ctx, station.id);
+  if (!limits.enabled) throw forbidden('Bandari has turned offline mode off for this station');
   const rows = ctx.db.all(
     `SELECT e.id AS employee_id, e.name, e.company_id, c.name AS company_name, d.id AS key_id, d.public_key_jwk, d.pin_key,
             e.allowed_grades, e.station_ids, e.per_fill_cap_minor, e.daily_cap_minor, e.monthly_cap_minor, e.vehicle_plate, c.require_plate
@@ -75,9 +78,11 @@ export function offlinePack(ctx: Ctx, actor: Actor) {
   for (const c of ctx.db.all('SELECT company_id, grade, price_minor, currency FROM contracts WHERE active = 1')) {
     (prices[c.company_id] ??= {})[c.grade] = { price_minor: c.price_minor, currency: c.currency };
   }
-  const validUntil = new Date(now.getTime() + ctx.config.offlinePackHours * 3_600_000);
+  const validUntil = new Date(now.getTime() + limits.pack_hours * 3_600_000);
   ctx.db.audit(actor.userId, 'offline.pack', 'terminal', terminal.id, { employees: employees.length });
-  ctx.db.run('UPDATE terminals SET pack_at = ?, pack_valid_until = ?, heartbeat_at = ? WHERE id = ?', nowIso(), validUntil.toISOString().replace('T', ' ').slice(0, 19), nowIso(), terminal.id);
+  // The limits this terminal will sell with until its next pack: sales it syncs are checked against them.
+  ctx.db.run('UPDATE terminals SET pack_at = ?, pack_valid_until = ?, heartbeat_at = ?, pack_limits_json = ? WHERE id = ?',
+    nowIso(), validUntil.toISOString().replace('T', ' ').slice(0, 19), nowIso(), JSON.stringify(limits), terminal.id);
   return {
     generated_at: now.toISOString(),
     valid_until: validUntil.toISOString(),
@@ -87,8 +92,10 @@ export function offlinePack(ctx: Ctx, actor: Actor) {
     /** Haiti calendar day of the download: the spent amounts above belong to this day and its month. */
     day: localDay(now),
     limits: {
-      per_employee_minor: ctx.config.offlinePerEmployeeMinor,
-      terminal_minor: ctx.config.offlineTerminalMinor,
+      per_sale_minor: limits.per_sale_minor,
+      per_employee_minor: limits.per_driver_minor,
+      per_employee_sales: limits.per_driver_sales,
+      terminal_minor: limits.terminal_minor,
       max_pin_failures: ctx.config.maxPinFailures,
       challenge_rotate_seconds: ctx.config.challengeRotateSeconds,
     },
@@ -140,6 +147,7 @@ function openException(ctx: Ctx, kind: string, sale: OfflineSale, stationId: num
 export function syncOfflineSales(ctx: Ctx, actor: Actor, sales: OfflineSale[]) {
   const { terminal, station } = terminalContext(ctx, actor);
   const results: SyncResult[] = [];
+  const tally = newTally();
   for (const sale of sales) {
     const done = ctx.db.get('SELECT * FROM offline_sync_log WHERE client_id = ?', sale.clientId);
     if (done) {
@@ -148,7 +156,7 @@ export function syncOfflineSales(ctx: Ctx, actor: Actor, sales: OfflineSale[]) {
         : { clientId: sale.clientId, status: 'duplicate', redemptionId: done.redemption_id });
       continue;
     }
-    results.push(syncOne(ctx, actor, terminal, station, sale));
+    results.push(syncOne(ctx, actor, terminal, station, sale, tally));
   }
   ctx.db.run('UPDATE terminals SET last_sync_at = ?, heartbeat_at = ? WHERE id = ?', nowIso(), nowIso(), terminal.id);
   ctx.db.audit(actor.userId, 'offline.sync', 'terminal', terminal.id, {
@@ -159,7 +167,7 @@ export function syncOfflineSales(ctx: Ctx, actor: Actor, sales: OfflineSale[]) {
   return { results };
 }
 
-function syncOne(ctx: Ctx, actor: Actor, terminal: any, station: any, sale: OfflineSale): SyncResult {
+function syncOne(ctx: Ctx, actor: Actor, terminal: any, station: any, sale: OfflineSale, tally: Tally): SyncResult {
   const amountText = `${(sale.chargedMinor / 100).toFixed(2)} ${sale.currency}`;
   const reject = (reason: string, companyId: number | null, extra: object = {}) =>
     ctx.db.tx(() => {
@@ -209,6 +217,9 @@ function syncOne(ctx: Ctx, actor: Actor, terminal: any, station: any, sale: Offl
   const company = ctx.db.get('SELECT * FROM companies WHERE id = ?', emp.company_id);
   const broken = violation(rulesOf(emp, company), { stationId: station.id, grade: sale.grade, amountMinor: sale.chargedMinor },
     spentOf(ctx, emp.id, new Date(sale.approvedAt)));
+  // Bandari's offline limits, as in the pack this terminal sold with. Again the fuel is in the tank: posted, reviewed.
+  const breach = breachOf(terminal.pack_limits_json ? JSON.parse(terminal.pack_limits_json) : null, terminal.pack_valid_until, tally,
+    { employeeId: emp.id, approvedMinor: sale.approvedMinor, approvedAt: sqlTime(sale.approvedAt) });
 
   return ctx.db.tx(() => {
     consumeCounter(ctx, device.id, token.t, sale.code);
@@ -250,6 +261,13 @@ function syncOne(ctx: Ctx, actor: Actor, terminal: any, station: any, sale: Offl
         ctx, 'offline_restriction', sale, station.id, emp.company_id,
         `${station.name}: offline sale to ${emp.name} outside the driver's restrictions (${broken})`,
         { rule: broken, message: VIOLATION_MESSAGE[broken], chargedMinor: sale.chargedMinor, grade: sale.grade, employeeId: emp.id, redemptionId }, actor.userId,
+      );
+    }
+    if (breach) {
+      openException(
+        ctx, 'offline_restriction', sale, station.id, emp.company_id,
+        `${station.name}: offline sale to ${emp.name} over the offline limits (${breach})`,
+        { rule: breach, message: BREACH_MESSAGE[breach], chargedMinor: sale.chargedMinor, grade: sale.grade, employeeId: emp.id, redemptionId }, actor.userId,
       );
     }
     let exceptionId: number | null = null;

@@ -6,7 +6,7 @@
  * challenges itself, verifies the phone's approval code locally, enforces the limits, and queues each
  * completed sale. The queue survives reloads and is synced as soon as the connection returns.
  */
-import { cap } from './api';
+import { cap, money } from './api';
 import { t } from './i18n';
 import { CHALLENGE_PREFIX, fromB64url, RESPONSE_PREFIX, toB64url, tokenMessage } from './offline';
 
@@ -41,7 +41,11 @@ export interface OfflinePack {
   station_name: string;
   /** Haiti calendar day of the download (YYYY-MM-DD): the rules' spent amounts belong to it. */
   day?: string;
-  limits: { per_employee_minor: number; terminal_minor: number; max_pin_failures: number; challenge_rotate_seconds: number };
+  /** Bandari's offline limits for this station (per_sale and per_employee_sales are absent in older packs). */
+  limits: {
+    per_sale_minor?: number; per_employee_minor: number; per_employee_sales?: number; terminal_minor: number;
+    max_pin_failures: number; challenge_rotate_seconds: number;
+  };
   employees: PackEmployee[];
   prices: Record<string, Record<string, { price_minor: number; currency: string }>>;
 }
@@ -92,6 +96,8 @@ interface OfflineState {
   pinFailures: Record<string, number>;
   /** Counters accepted per device key since the pack was downloaded (local replay guard). */
   used: Record<string, number[]>;
+  /** Offline sales per employee since the pack was downloaded (absent in older state). */
+  counts?: Record<string, number>;
 }
 
 const KEYS = { pack: 'bousol.station.pack', queue: 'bousol.station.queue', state: 'bousol.station.offlineState', active: 'bousol.station.localRequest' };
@@ -228,6 +234,13 @@ export async function authorizeLocal(pack: OfflinePack, r: LocalRequest, raw: st
   const problem = ruleProblem(pack, emp, r.grade, amount, spent);
   if (problem) throw new OfflineError(problem);
   if (amount > emp.available_minor - spent) throw new OfflineError(t('Balance too low for this amount'));
+  const count = state.counts?.[emp.employee_id] ?? 0;
+  if (pack.limits.per_sale_minor && amount > pack.limits.per_sale_minor) {
+    throw new OfflineError(t('Offline, a single sale can be at most {amount}. Wait for the connection to return, or fuel less.', { amount: money(pack.limits.per_sale_minor) }));
+  }
+  if (pack.limits.per_employee_sales && count >= pack.limits.per_employee_sales) {
+    throw new OfflineError(t('This driver already used their offline sales at this terminal. Wait for the connection to return.'));
+  }
   if (spent + amount > pack.limits.per_employee_minor) throw new OfflineError(t('Over the offline limit for this employee. Wait for the connection to return.'));
   if (state.terminalTotal + amount > pack.limits.terminal_minor) throw new OfflineError(t('This terminal reached its offline limit. Wait for the connection to return.'));
 
@@ -236,6 +249,7 @@ export async function authorizeLocal(pack: OfflinePack, r: LocalRequest, raw: st
     terminalTotal: state.terminalTotal + amount,
     pinFailures: { ...state.pinFailures, [emp.employee_id]: 0 },
     used,
+    counts: { ...(state.counts ?? {}), [emp.employee_id]: count + 1 },
   });
   return save({
     ...r, status: 'approved', challenge: null, employee_id: emp.employee_id, employee_name: emp.name, company_name: emp.company_name,
@@ -245,10 +259,13 @@ export async function authorizeLocal(pack: OfflinePack, r: LocalRequest, raw: st
   });
 }
 
-function release(employeeId: number, amount: number) {
+function release(employeeId: number, amount: number, sale = false) {
   const s = offlineStore.state();
+  const counts = { ...(s.counts ?? {}) };
+  if (sale) counts[employeeId] = Math.max(0, (counts[employeeId] ?? 0) - 1);
   write(KEYS.state, {
     ...s,
+    counts,
     spent: { ...s.spent, [employeeId]: Math.max(0, (s.spent[employeeId] ?? 0) - amount) },
     terminalTotal: Math.max(0, s.terminalTotal - amount),
   });
@@ -282,7 +299,7 @@ export function completeLocal(r: LocalRequest, q: { amount?: number; gallons?: n
 }
 
 export function cancelLocal(r: LocalRequest): LocalRequest {
-  if (r.status === 'approved') release(r.employee_id!, r.approved_minor!);
+  if (r.status === 'approved') release(r.employee_id!, r.approved_minor!, true);
   return save({ ...r, status: 'cancelled', challenge: null });
 }
 
@@ -319,7 +336,13 @@ export async function syncAndRefresh(
   const remaining = offlineStore.queue().length;
   await reportQueue(post);
   if (!remaining) {
-    write(KEYS.pack, await get('/api/station/offline-pack'));
+    try {
+      write(KEYS.pack, await get('/api/station/offline-pack'));
+    } catch (err: any) {
+      // Frozen, or Bandari turned offline mode off for this station: drop the pack so the terminal stops using it.
+      if (err?.status === 403) { try { localStorage.removeItem(KEYS.pack); } catch { /* storage unavailable */ } }
+      throw err;
+    }
     // Keep holds for a request approved offline that is still being dispensed.
     const active = offlineStore.activeRequest();
     const fresh = emptyState();
