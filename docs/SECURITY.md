@@ -72,6 +72,10 @@ within each user's scope.
 **Hosting** (deploy/): HTTPS only, app not exposed directly, continuous off-site database copy, monthly
 restore drill, refuses to start with demo accounts.
 
+**Dependencies**: `npm audit` reports nothing, production or development (December 2026: vite 6.4.6+,
+vitest 5, cross-spawn, semver and minimatch updated). Never run the vite dev server bound to a public
+interface (`--host`): dev-server flaws let anyone who can reach it run code on the machine.
+
 ## Still open (in order)
 
 1. **Alerts on attacks**: notify the distributor admin when an account is locked or many sign-ins fail.
