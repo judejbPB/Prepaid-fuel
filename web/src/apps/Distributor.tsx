@@ -14,6 +14,7 @@ import { StaffPage, temporaryPassword } from './staff';
 import { SettlementPage } from './settlement';
 import { MonitoringPage } from './monitoring';
 import { OfflineLimitsPage } from './offline-limits';
+import { ReadinessPage } from './pilot';
 import { BankStatements, RefundsTable } from './finance';
 import { ExceptionsPanel } from './shared';
 import { t } from '../i18n';
@@ -24,7 +25,7 @@ export default function Distributor() {
   return (
     <Authed surface="distributor">
       <Shell surface="distributor" nav={[
-        ['/distributor', t('Overview')], ['/distributor/monitoring', t('Monitoring')], ['/distributor/reports', t('Reporting')], ['/distributor/usage', t('Company fuel usage')], ['/distributor/stations-performance', t('Station performance')], ['/distributor/map', t('Network map')], ['/distributor/funding', t('Funding queue')], ['/distributor/bank', t('Bank statements')],
+        ['/distributor', t('Overview')], ['/distributor/pilot', t('Pilot readiness')], ['/distributor/monitoring', t('Monitoring')], ['/distributor/reports', t('Reporting')], ['/distributor/usage', t('Company fuel usage')], ['/distributor/stations-performance', t('Station performance')], ['/distributor/map', t('Network map')], ['/distributor/funding', t('Funding queue')], ['/distributor/bank', t('Bank statements')],
         ['/distributor/refunds', t('Refunds')], ['/distributor/exceptions', t('Exceptions')], ['/distributor/alerts', t('Fuel alerts')],
         ['/distributor/shifts', t('Shift reconciliation')], ['/distributor/settlements', t('Station settlement')], ['/distributor/offline-limits', t('Offline limits')], ['/distributor/network', t('Clients & stations')], ['/distributor/staff', t('Staff accounts')],
         ['/distributor/ledger', t('Ledger')], ['/distributor/assistant', t('Ask the figures')], ['/distributor/accounting', t('Sage export')], ['/distributor/audit', t('Audit log')],
@@ -39,6 +40,7 @@ export default function Distributor() {
           <Route path="shifts" element={<Shifts />} />
           <Route path="settlements" element={<SettlementPage />} />
           <Route path="monitoring" element={<MonitoringPage />} />
+          <Route path="pilot" element={<ReadinessPage />} />
           <Route path="offline-limits" element={<OfflineLimitsPage />} />
           <Route path="network" element={<Network />} />
           <Route path="staff" element={<StaffPage />} />

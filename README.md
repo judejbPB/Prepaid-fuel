@@ -334,9 +334,23 @@ cd mobile && npm ci && npx cap sync android && node scripts/flavor-configs.mjs
 cd android && ./gradlew assembleStationDebug assembleWalletDebug
 ```
 
+## Pilot rollout kit
+- **Roster import** (corporate portal, Employees → Import from Excel): one row per driver with a name and phone,
+  optional department and plate; French or English headers, first and last name in one or two columns, Haiti numbers
+  with or without 509. A preview checks every row (missing name, bad phone, duplicate in the file, phone already
+  with another company's wallet, bad plate; drivers already on the roster are left out), then the valid rows are
+  created in one go. Each new driver gets a temporary password, shown once, to download (CSV) or print. Plates are
+  saved only when an approver imports (restrictions stay with approvers). `POST /api/companies/:id/employees/import`.
+- **Pilot readiness** (distributor, Pilot readiness): each company's and station's set-up steps, worked out from the
+  live data (contract prices, approver, drivers, wallets set up, first deposit, first allocation, first fueling;
+  station location, hours, manager, attendants, terminal activated and online, first shift, first sale).
+  `GET /api/pilot/readiness`.
+- **Quick-start guides** at `/guides` (driver, attendant, station manager, company administrator), French and
+  English, one printed sheet per role, naming the buttons exactly as the screens do.
+
 ## Not yet built (pilot follow-ups)
 - Hardware-backed keys (Android Keystore) with biometric unlock alongside the PIN. (Signed release builds and
   the Play listing are ready; publishing on Google Play needs the upload key and a Play Console account.)
 - Direct bank API feed (statement import is CSV upload today).
-- SMS/WhatsApp notifications, CSV roster import, report exports.
+- SMS/WhatsApp notifications, report exports.
 - Production hardening: Postgres, rate limiting, secrets management, monitoring.

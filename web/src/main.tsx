@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import Corporate from './apps/Corporate';
 import { DriverAppPage, PrivacyPage, UpdateGate } from './apps/driver-app';
+import { GuidesPage } from './apps/pilot';
 import Distributor from './apps/Distributor';
 import Employee from './apps/Employee';
 import Home from './apps/Home';
@@ -22,6 +23,8 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/employee/*" element={<Employee />} />
           <Route path="/app" element={<DriverAppPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/guides" element={<GuidesPage />} />
+          <Route path="/guides/:role" element={<GuidesPage />} />
         </Routes>
         <UpdateGate />
       </BrowserRouter>
