@@ -29,6 +29,7 @@ const ACTIONS: Record<string, () => string> = {
   'refund.pay': () => t('Refund paid'), 'refund.reject': () => t('Refund rejected'), 'refund.request': () => t('Refund requested'),
   'shift.close': () => t('Shift closed'), 'shift.open': () => t('Shift opened'), 'station.create': () => t('Station created'),
   'terminal.activate': () => t('Terminal activated'), 'terminal.create': () => t('Terminal created'), 'user.create': () => t('User created'),
+  'monitor.receipt_check': () => t('Receipt checked'),
   'settlement.prepare': () => t('Station settlement prepared'), 'settlement.approve': () => t('Station settlement approved'),
   'settlement.pay': () => t('Station settlement paid'), 'settlement.cancel': () => t('Station settlement cancelled'),
   'employee.restrictions': () => t('Driver restrictions changed'), 'company.require_plate': () => t('Vehicle plate requirement changed'),
@@ -50,7 +51,7 @@ const FIELDS: Record<string, () => string> = {
   label: () => t('Label'), stationId: () => t('Station'), companyId: () => t('Company'), status: () => t('Status'),
   from: () => t('From'), to: () => t('To'), entries: () => t('Entries'), format: () => t('File'), mode: () => t('Detail'),
   journal: () => t('Journal code'), suggestions: () => t('AI suggestions'), source: () => t('File'), rule: () => t('Rule'), suggestion: () => t('AI suggestion'), message: () => t('Message'), question: () => t('Question'), tools: () => t('Reports used'), note: () => t('Note'), sessions_ended: () => t('Devices signed out'), before: () => t('Before'), after: () => t('After'), required: () => t('Required'), other_sessions_ended: () => t('Other devices signed out'),
-  periodEnd: () => t('Up to'), net: () => t('Net owed'), sales: () => t('Fuelings'), held: () => t('Held back'), overrides: () => t('Overrides'),
+  periodEnd: () => t('Up to'), found: () => t('Found'), gallons: () => t('Gallons'), net: () => t('Net owed'), sales: () => t('Fuelings'), held: () => t('Held back'), overrides: () => t('Overrides'),
 };
 
 export const auditAction = (code: string) => ACTIONS[code]?.() ?? code;

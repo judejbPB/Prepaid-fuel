@@ -301,7 +301,13 @@ export async function syncAndRefresh(
   const queue = offlineStore.queue();
   let posted = 0, rejected = 0, shortfallMinor = 0;
   if (queue.length) {
-    const { results } = await post('/api/station/offline-sync', { sales: queue });
+    let results: any[];
+    try {
+      ({ results } = await post('/api/station/offline-sync', { sales: queue }));
+    } catch (err) {
+      await reportQueue(post);
+      throw err;
+    }
     const answered = new Set<string>();
     for (const r of results) {
       answered.add(r.clientId);
@@ -311,6 +317,7 @@ export async function syncAndRefresh(
     write(KEYS.queue, offlineStore.queue().filter((s) => !answered.has(s.clientId)));
   }
   const remaining = offlineStore.queue().length;
+  await reportQueue(post);
   if (!remaining) {
     write(KEYS.pack, await get('/api/station/offline-pack'));
     // Keep holds for a request approved offline that is still being dispensed.
@@ -323,6 +330,15 @@ export async function syncAndRefresh(
     write(KEYS.state, fresh);
   }
   return { posted, rejected, shortfallMinor, remaining };
+}
+
+/** Tells the console what this terminal still holds offline, so a quiet terminal with sales on it stands out. */
+async function reportQueue(post: (path: string, body: unknown) => Promise<any>) {
+  const queue = offlineStore.queue();
+  const oldest = queue.map((q) => q.completedAt ?? q.approvedAt).filter(Boolean).sort()[0] ?? null;
+  try {
+    await post('/api/station/heartbeat', { queued: queue.length, queuedMinor: queue.reduce((s, q) => s + q.chargedMinor, 0), oldestQueuedAt: oldest });
+  } catch { /* best effort: the next minute tries again */ }
 }
 
 export const isLocal = (r: any): r is LocalRequest => !!r && r.local === true;

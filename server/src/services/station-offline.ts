@@ -5,7 +5,7 @@ import { acct, type Line } from '../ledger.js';
 import {
   decodeResponse, offlineVerifier, tokenMessage, verifyOfflineProof, verifyPinProof, verifySignature,
 } from '../offline.js';
-import { GRADES } from '../units.js';
+import { GRADES, nowIso } from '../units.js';
 import { localDay, rulesOf, spentOf, VIOLATION_MESSAGE, violation } from '../restrictions.js';
 import { consumeCounter, counterUsed, recordPinFailure } from './redemption.js';
 
@@ -77,6 +77,7 @@ export function offlinePack(ctx: Ctx, actor: Actor) {
   }
   const validUntil = new Date(now.getTime() + ctx.config.offlinePackHours * 3_600_000);
   ctx.db.audit(actor.userId, 'offline.pack', 'terminal', terminal.id, { employees: employees.length });
+  ctx.db.run('UPDATE terminals SET pack_at = ?, pack_valid_until = ?, heartbeat_at = ? WHERE id = ?', nowIso(), validUntil.toISOString().replace('T', ' ').slice(0, 19), nowIso(), terminal.id);
   return {
     generated_at: now.toISOString(),
     valid_until: validUntil.toISOString(),
@@ -149,6 +150,7 @@ export function syncOfflineSales(ctx: Ctx, actor: Actor, sales: OfflineSale[]) {
     }
     results.push(syncOne(ctx, actor, terminal, station, sale));
   }
+  ctx.db.run('UPDATE terminals SET last_sync_at = ?, heartbeat_at = ? WHERE id = ?', nowIso(), nowIso(), terminal.id);
   ctx.db.audit(actor.userId, 'offline.sync', 'terminal', terminal.id, {
     sales: sales.length,
     posted: results.filter((r) => r.status === 'posted').length,
@@ -267,4 +269,20 @@ function syncOne(ctx: Ctx, actor: Actor, terminal: any, station: any, sale: Offl
       shortfallMinor: shortfall, coveredByCompanyMinor: fromCompany.covered,
     };
   });
+}
+
+/**
+ * The terminal reports what it holds: sales queued while offline (count, total, oldest) and when its pack
+ * expires. Sent every minute while online, so the console can see a terminal that went quiet with sales
+ * still on it.
+ */
+export function heartbeat(ctx: Ctx, actor: Actor, input: { queued: number; queuedMinor: number; oldestQueuedAt: string | null }) {
+  const { terminal } = terminalContext(ctx, actor);
+  const oldest = input.oldestQueuedAt && !Number.isNaN(Date.parse(input.oldestQueuedAt))
+    ? new Date(input.oldestQueuedAt).toISOString().replace('T', ' ').slice(0, 19) : null;
+  ctx.db.run(
+    'UPDATE terminals SET heartbeat_at = ?, queued_count = ?, queued_minor = ?, queued_oldest_at = ? WHERE id = ?',
+    nowIso(), input.queued, input.queuedMinor, input.queued ? oldest : null, terminal.id,
+  );
+  return { ok: true };
 }
