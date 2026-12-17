@@ -36,6 +36,27 @@ export interface Config {
    * turns it off so testers can sign in with the published demo passwords (they can still turn it on).
    */
   requireTwoStep: boolean;
+  /** The Android apps: oldest build still allowed to call the API, and where to download the current one. */
+  apps: AppReleases;
+}
+
+export interface AppRelease {
+  /** Builds below this get "update required" (426). 0 lets every build in. */
+  minBuild: number;
+  /** Where drivers and stations download the APK. */
+  downloadUrl: string;
+}
+export type AppReleases = Record<'wallet' | 'station', AppRelease>;
+
+const RELEASES = 'https://github.com/judejbPB/Prepaid-fuel/releases/download/android-test';
+const envInt = (v: string | undefined) => (v && /^\d+$/.test(v) ? Number(v) : 0);
+
+/** MIN_WALLET_BUILD / MIN_STATION_BUILD and WALLET_APK_URL / STATION_APK_URL, read once at start. */
+export function appReleasesFromEnv(env: Record<string, string | undefined> = process.env): AppReleases {
+  return {
+    wallet: { minBuild: envInt(env.MIN_WALLET_BUILD), downloadUrl: env.WALLET_APK_URL || `${RELEASES}/ALFA-Wallet.apk` },
+    station: { minBuild: envInt(env.MIN_STATION_BUILD), downloadUrl: env.STATION_APK_URL || `${RELEASES}/ALFA-Station.apk` },
+  };
 }
 
 export const defaultConfig: Config = {
@@ -50,6 +71,7 @@ export const defaultConfig: Config = {
   offlinePackHours: 24,
   demoTerminals: false,
   requireTwoStep: true,
+  apps: appReleasesFromEnv(),
 };
 
 export function createCtx(path = ':memory:', config: Partial<Config> = {}): Ctx {

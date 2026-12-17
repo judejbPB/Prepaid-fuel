@@ -1,0 +1,20 @@
+ALFA Wallet is the app for drivers whose company pays for fuel with ALFA, the prepaid fuel programme powered by BOUSOL.
+
+Your company gives you a balance in gourdes. At a partner station:
+• the attendant shows a QR code with the amount and fuel;
+• you scan it and check the station, amount and fuel;
+• you approve with your 4-digit PIN;
+• you keep the receipt in the app.
+
+What you can do:
+• see your available balance and limits;
+• find partner stations on the map;
+• look back over your purchases, refunds and receipts;
+• keep fuelling when the station is offline, within the limits the distributor sets.
+
+Security:
+• your wallet is tied to your phone;
+• every purchase needs your PIN;
+• screenshots are blocked inside the app.
+
+ALFA Wallet is for drivers enrolled by a client company. Your company gives you your sign-in details.

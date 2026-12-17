@@ -1,7 +1,13 @@
 apply plugin: 'com.android.application'
 
-// CI passes the run number so each test build installs over the previous one.
+// CI passes the run number so each test build installs over the previous one. Store releases also pass
+// VERSION_NAME (e.g. 1.0.0); the build number goes to the server in the user agent (see flavor-configs.mjs).
 def ciBuildNumber = (System.getenv("VERSION_CODE") ?: "1").toInteger()
+def ciVersionName = System.getenv("VERSION_NAME") ?: "0.1.${ciBuildNumber}"
+// Release signing: the upload key comes from CI secrets (android-release.yml). Without it, release builds
+// are left unsigned rather than signed with the public test key.
+def releaseKeystore = System.getenv("RELEASE_KEYSTORE_FILE")
+def releaseSigning = releaseKeystore && file(releaseKeystore).exists()
 
 android {
     namespace = "ht.bousol.fuel"
@@ -11,7 +17,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode = ciBuildNumber
-        versionName = "0.1.${ciBuildNumber}"
+        versionName = ciVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -45,12 +51,23 @@ android {
             keyAlias "bousol-test"
             keyPassword "bousol-test"
         }
+        if (releaseSigning) {
+            release {
+                storeFile file(releaseKeystore)
+                storePassword System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword System.getenv("RELEASE_KEY_PASSWORD") ?: System.getenv("RELEASE_KEYSTORE_PASSWORD")
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.testBuilds
         }
         release {
+            if (releaseSigning) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

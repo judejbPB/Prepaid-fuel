@@ -9,6 +9,7 @@ import { NewFundingModal } from './Distributor';
 import { RefundsTable } from './finance';
 import { t } from '../i18n';
 import { RestrictionsModal, RulesChips } from './restrictions';
+import { InviteDriversModal } from './driver-app';
 
 const c = api('corporate');
 
@@ -224,6 +225,7 @@ function Employees() {
   const [recovering, setRecovering] = useState<any>(null);
   const [returning, setReturning] = useState<any>(null);
   const [restricting, setRestricting] = useState<any>(null);
+  const [inviting, setInviting] = useState(false);
   const [requirePlate, setRequirePlate] = useState(!!me.company?.require_plate);
   const { busy, run } = useAction();
   const approver = me.role === 'co_approver';
@@ -244,8 +246,10 @@ function Employees() {
         {approver && <label className="row small" style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
           <input type="checkbox" style={{ width: 'auto' }} checked={requirePlate} disabled={busy} onChange={togglePlate} /> {t('Every driver needs a vehicle plate')}
         </label>}
+        <button className="secondary" onClick={() => setInviting(true)}>{t('Driver app')}</button>
         <button onClick={() => setAdding(true)}>{t('Add employee')}</button>
       </PageHead>
+      {inviting && <InviteDriversModal company={me.company?.name ?? ''} onClose={() => setInviting(false)} />}
       <div className="card white table-wrap">
         <table>
           <thead><tr><th>{t('Name')}</th><th>{t('Dept')}</th><th>{t('Phone')}</th><th className="r">{t('Available')}</th><th>{t('Restrictions')}</th><th>{t('Wallet')}</th><th>{t('Status')}</th><th></th></tr></thead>
