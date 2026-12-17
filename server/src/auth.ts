@@ -131,7 +131,12 @@ export function actorFor(db: Db, userId: number, terminalId: number | null, devi
   };
 }
 
-export function authenticate(db: Db, token: string | undefined): Actor {
+/**
+ * `background`: the request was sent by a screen refreshing itself, not by the person (the web app sends
+ * `x-background: 1` when nobody touched the page for a minute). It is served but does not count as activity,
+ * so a dashboard left open still signs out after the idle limit.
+ */
+export function authenticate(db: Db, token: string | undefined, background = false): Actor {
   if (!token) throw new AppError(401, 'unauthenticated', 'Sign in required');
   const hash = sha256(token);
   const s = db.get(
@@ -148,7 +153,7 @@ export function authenticate(db: Db, token: string | undefined): Actor {
     throw new AppError(401, 'unauthenticated', 'Signed out after an hour without activity. Sign in again.');
   }
   // Recorded at most every 5 minutes, to keep reads from writing on every request.
-  if (s.stale || !s.last_seen) db.run("UPDATE sessions SET last_seen = datetime('now') WHERE token_hash = ?", hash);
+  if (!background && (s.stale || !s.last_seen)) db.run("UPDATE sessions SET last_seen = datetime('now') WHERE token_hash = ?", hash);
   return actorFor(db, s.user_id, s.terminal_id, s.device_id);
 }
 
@@ -174,7 +179,7 @@ export function changePassword(db: Db, actor: Actor, token: string, current: str
   if (problem) throw badRequest('weak_password', problem);
   if (verifySecret(next, user.password_hash)) throw badRequest('weak_password', 'Choose a password different from the current one');
   db.tx(() => {
-    db.run('UPDATE users SET password_hash = ? WHERE id = ?', hashSecret(next.trim()), actor.userId);
+    db.run('UPDATE users SET password_hash = ? WHERE id = ?', hashSecret(next), actor.userId);
     const others = db.run('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?', actor.userId, sha256(token)).changes;
     db.audit(actor.userId, 'password.change', 'user', actor.userId, { other_sessions_ended: others });
   });

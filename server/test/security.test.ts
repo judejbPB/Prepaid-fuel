@@ -81,6 +81,31 @@ describe('sessions', () => {
     expect((await call('GET', '/api/me', { token: wallet })).status).toBe(200);
   });
 
+  it('does not count a screen refreshing itself as activity', async () => {
+    const token = (await signIn('admin@bousol')).json.token;
+    ctx.db.run("UPDATE sessions SET last_seen = datetime('now', '-50 minutes')");
+    // Background refreshes are served but leave the idle clock running.
+    expect((await call('GET', '/api/me', { token, headers: { 'x-background': '1' } })).status).toBe(200);
+    expect(ctx.db.get("SELECT last_seen < datetime('now', '-49 minutes') AS old FROM sessions").old).toBe(1);
+    ctx.db.run("UPDATE sessions SET last_seen = datetime('now', '-61 minutes')");
+    expect((await call('GET', '/api/me', { token, headers: { 'x-background': '1' } })).status).toBe(401);
+
+    // A request the person made does reset it.
+    const t2 = (await signIn('admin@bousol')).json.token;
+    ctx.db.run("UPDATE sessions SET last_seen = datetime('now', '-50 minutes')");
+    expect((await call('GET', '/api/me', { token: t2 })).status).toBe(200);
+    ctx.db.run("UPDATE sessions SET last_seen = datetime(last_seen, '-11 minutes') WHERE last_seen > datetime('now', '-1 minute')");
+    expect((await call('GET', '/api/me', { token: t2, headers: { 'x-background': '1' } })).status).toBe(200);
+  });
+
+  it('keeps a new password exactly as typed, spaces included', async () => {
+    const a = (await signIn('admin@bousol')).json.token;
+    const typed = '  Une-phrase-solide-2026 ';
+    expect((await call('POST', '/api/auth/password', { token: a, body: { current: DEMO_PASSWORD, next: typed } })).status).toBe(200);
+    expect((await signIn('admin@bousol', typed)).status).toBe(200);
+    expect((await signIn('admin@bousol', typed.trim())).status).toBe(401);
+  });
+
   it('changing the password needs the current one, applies the rules and signs out the other sessions', async () => {
     const a = (await signIn('admin@bousol')).json.token;
     const b = (await signIn('admin@bousol')).json.token;

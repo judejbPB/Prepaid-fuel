@@ -83,7 +83,7 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
 
   const bearer = (req: FastifyRequest) => req.headers.authorization?.replace(/^Bearer\s+/i, '');
   const auth = async (req: FastifyRequest) => {
-    req.actor = authenticate(ctx.db, bearer(req));
+    req.actor = authenticate(ctx.db, bearer(req), req.headers['x-background'] === '1');
   };
   const params = (req: FastifyRequest) => z.object({ id }).parse(req.params).id;
   const body = <T extends z.ZodTypeAny>(schema: T, req: FastifyRequest): z.infer<T> => schema.parse(req.body ?? {});
