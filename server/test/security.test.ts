@@ -146,7 +146,7 @@ describe('passwords', () => {
 describe('every protected route', () => {
   it('refuses a caller who is not signed in', async () => {
     await app.ready();
-    const PUBLIC = new Set(['/api/health', '/api/auth/login', '/api/auth/two-step/verify', '/api/terminals/activate']);
+    const PUBLIC = new Set(['/api/health', '/api/app', '/api/auth/login', '/api/auth/two-step/verify', '/api/terminals/activate']);
     const routes = app.routeList.filter((r) => r.url.startsWith('/api/') && !PUBLIC.has(r.url) && r.method !== 'HEAD' && r.method !== 'OPTIONS');
     expect(routes.length).toBeGreaterThan(60);
     const open: string[] = [];

@@ -50,6 +50,12 @@ const id = z.coerce.number().int().positive();
 const fewKeys = (max: number) => (o: Record<string, unknown>) => Object.keys(o).length <= max;
 const gradeMap = z.record(z.string(), z.number().nonnegative()).refine(fewKeys(10), 'Too many entries').default({});
 
+/** The Android app making the request, from the marker it adds to its user agent (null in a browser). */
+export function nativeApp(ua: string | undefined): { kind: 'wallet' | 'station'; build: number } | null {
+  const m = /\bALFA-(Wallet|Station)\/(\d{1,9})\b/.exec(ua ?? '');
+  return m ? { kind: m[1].toLowerCase() as 'wallet' | 'station', build: Number(m[2]) } : null;
+}
+
 export interface AppOptions {
   staticDir?: string;
   logger?: boolean;
@@ -88,6 +94,17 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
     return localizeLedgerPayload(localizePayload(payload, lang), lang);
   });
 
+  // The Android apps add "ALFA-Wallet/<build>" or "ALFA-Station/<build>" to their user agent. A build older than the
+  // configured minimum is turned away from every API call except the ones the update screen itself needs.
+  const UPDATE_OPEN = new Set(['/api/health', '/api/app']);
+  app.addHook('onRequest', async (req) => {
+    if (!req.url.startsWith('/api/') || UPDATE_OPEN.has(req.url.split('?')[0])) return;
+    const app = nativeApp(req.headers['user-agent']);
+    if (app && app.build < ctx.config.apps[app.kind].minBuild) {
+      throw new AppError(426, 'update_required', 'This version of the app is too old. Install the update to continue');
+    }
+  });
+
   const twoStepRequired = (role: Actor['role']) => twoStep.requiredFor(ctx, role);
   const twoStepHooks = { ticket: (userId: number, deviceId: string | null) => twoStep.issueTicket(ctx.db, userId, deviceId), required: twoStepRequired };
   const PASSWORD_ROUTES = new Set(['/api/me', '/api/auth/logout', '/api/auth/password']);
@@ -117,6 +134,9 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
     reply.status(ok ? 200 : 503);
     return { ...extra, ok, db };
   });
+
+  // What the update and download screens need: the oldest allowed build and the download link of each app.
+  app.get('/api/app', async (req) => ({ current: nativeApp(req.headers['user-agent']), apps: ctx.config.apps }));
 
   app.post('/api/auth/login', async (req) => {
     const input = body(z.object({ login: z.string().min(1), password: z.string().min(1) }), req);

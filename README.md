@@ -287,8 +287,8 @@ and resets whenever an instance restarts. To start the demo over, delete `demo/b
 
 | App | Package | Opens |
 |---|---|---|
-| BOUSOL Station | `ht.bousol.station` | `/station` (tablet or phone at the pump) |
-| BOUSOL Wallet | `ht.bousol.wallet` | `/employee` |
+| ALFA Station | `ht.bousol.station` | `/station` (tablet or phone at the pump) |
+| ALFA Wallet (driver app) | `ht.bousol.wallet` | `/employee` |
 
 Both block screenshots, screen recording and the recent-apps preview (`FLAG_SECURE`), ask for the camera
 for QR scanning, and keep working offline after the first launch (the web app's service worker). The
@@ -296,8 +296,37 @@ GitHub Actions workflow `Android test build` builds both on every change under `
 them as the `android-test` pre-release; run it by hand to point the apps at another server (`app_url`).
 
 Test builds are signed with `mobile/android/app/test-builds.keystore`, a public key that exists only so a
-new test APK installs over the previous one. Store releases must be signed with a private key
-(Play App Signing).
+new test APK installs over the previous one. It is never used for releases.
+
+### Releases (signed, for drivers and Google Play)
+The workflow `Android release` (run by hand, input `version_name` such as `1.0.0`) builds both apps signed
+with the private upload key: an `.aab` per app for Google Play (in the run's artifact) and a signed APK per app,
+published as the GitHub release `android-v<version>`. Release build numbers are 10000 + the run number, so
+they are always above test builds. It stops with a clear error if a secret is missing. Make the upload key
+once, keep it (and its password) somewhere safe offline, and add it as repository secrets:
+```bash
+keytool -genkeypair -v -keystore alfa-upload.jks -alias alfa-upload -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 alfa-upload.jks   # → secret ANDROID_KEYSTORE_BASE64
+# secrets ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS (alfa-upload), ANDROID_KEY_PASSWORD (if different)
+```
+With Play App Signing, Google holds the app signing key and this is only the upload key, which Google can
+reset if it is lost. Listing text, the privacy-policy link and the Data safety answers are in
+`mobile/store/README.md`.
+
+### Getting drivers on the app
+- `/app` is the public download page: the Android download button, install steps (French and English), a QR
+  code to open it on the driver's phone, and a link to use the wallet in the browser (iPhone).
+- Companies get the link from **Employees → Driver app** in the corporate portal: QR code, a ready message to
+  copy, and a WhatsApp button.
+- `/privacy` is the privacy policy (camera, location, what is kept and who sees it), required by Google Play.
+
+### Retiring old builds
+Each app adds `ALFA-Wallet/<build>` or `ALFA-Station/<build>` to its user agent. Server settings:
+
+| Variable | Effect |
+|---|---|
+| `MIN_WALLET_BUILD`, `MIN_STATION_BUILD` | Older builds get `426 update_required` on every API call and show a full-screen "Update required" with the download button. Unset or 0: every build is allowed. Browsers are never affected. |
+| `WALLET_APK_URL`, `STATION_APK_URL` | Download links used by `/app` and the update screen. Default: the `android-test` pre-release; after the first signed release use `https://github.com/judejbPB/Prepaid-fuel/releases/latest/download/ALFA-Wallet.apk` (and `ALFA-Station.apk`). |
 
 To build locally (Android Studio or the Android SDK required):
 ```bash
@@ -306,7 +335,8 @@ cd android && ./gradlew assembleStationDebug assembleWalletDebug
 ```
 
 ## Not yet built (pilot follow-ups)
-- Hardware-backed keys (Android Keystore) with biometric unlock alongside the PIN, and a Play Store release.
+- Hardware-backed keys (Android Keystore) with biometric unlock alongside the PIN. (Signed release builds and
+  the Play listing are ready; publishing on Google Play needs the upload key and a Play Console account.)
 - Direct bank API feed (statement import is CSV upload today).
 - SMS/WhatsApp notifications, CSV roster import, report exports.
 - Production hardening: Postgres, rate limiting, secrets management, monitoring.

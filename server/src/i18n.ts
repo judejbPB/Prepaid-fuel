@@ -230,6 +230,7 @@ const EXACT: Record<string, string> = {
   'Over this driver’s daily limit': 'Au-delà du plafond journalier de ce chauffeur',
   'Over this driver’s monthly limit': 'Au-delà du plafond mensuel de ce chauffeur',
   'Choose your own password to continue': 'Choisissez votre propre mot de passe pour continuer',
+  'This version of the app is too old. Install the update to continue': 'Cette version de l’application est trop ancienne. Installez la mise à jour pour continuer',
   'Ask another administrator to change your own account': 'Demandez à un autre administrateur de modifier votre propre compte',
   'Keep at least one active administrator': 'Gardez au moins un administrateur actif',
   'Set up two-step sign-in to continue': 'Activez la connexion en deux étapes pour continuer',
