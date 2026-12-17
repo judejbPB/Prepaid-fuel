@@ -29,6 +29,7 @@ export function placeDemoStations(ctx: Ctx) {
 export function seedDemo(ctx: Ctx) {
   const { db } = ctx;
   ctx.config.demoTerminals = true;
+  ctx.config.requireTwoStep = false;
   const as = (userId: number, extra: Partial<Actor> = {}): Actor => ({ ...actorFor(db, userId, null, null), ...extra });
 
   const user = (name: string, login: string, role: any, extra: { companyId?: number; stationId?: number } = {}) =>

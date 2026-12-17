@@ -52,9 +52,13 @@ docker compose ps          # app should be "healthy" within a minute
 Then:
 
 1. Open `https://<domain>`, sign in to the distributor control center with `ADMIN_LOGIN` /
-   `ADMIN_PASSWORD`, and **change the password**.
+   `ADMIN_PASSWORD`. You're asked to set up **two-step sign-in** first (an authenticator app on your phone;
+   save the recovery codes away from the phone). Then **change the password**.
 2. Remove `ADMIN_PASSWORD` from `.env`. It's only used to create the first account on an empty database.
 3. Set up the rest from the control center: client companies, contract prices, stations, terminals and staff.
+   Distributor staff set up two-step sign-in at their first sign-in. If one of them loses their phone and their
+   recovery codes, another admin resets it under *Clients et stations → Comptes du personnel* (check who is
+   asking first). Have at least two distributor admins, so one can reset the other.
 4. Run the **restore drill** below once. A backup you have never restored is not yet a backup.
 
 The server refuses to start in production:

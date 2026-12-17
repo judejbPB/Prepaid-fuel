@@ -121,6 +121,7 @@ export class PersistentDemo {
     if (bytes) writeFileSync(this.file, bytes);
     const next = createCtx(this.file);
     next.config.demoTerminals = true;
+    next.config.requireTwoStep = false;
     this.upgrade(next);
     Object.assign(this.ctx, next);
   }

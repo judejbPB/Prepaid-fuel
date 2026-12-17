@@ -3,6 +3,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { api, ApiError, cap, session, SIGNED_OUT_EVENT, type Surface } from './api';
 import { t } from './i18n';
 import { LangToggle } from './i18n/LangToggle';
+import { CodeStep, TWO_STEP_ROLES, TwoStepRequired, TwoStepSettings } from './two-step';
 
 // ---------------------------------------------------------------- data hooks
 
@@ -137,6 +138,8 @@ export interface Me {
   terminalId: number | null;
   company: { id: number; name: string; status: string } | null;
   station: { id: number; name: string; status: string } | null;
+  /** Two-step sign-in is required for this account and not set up yet. */
+  twoStepSetup?: boolean;
 }
 
 const MeCtx = createContext<Me | null>(null);
@@ -193,6 +196,10 @@ export function Authed({ surface, children, loginExtra, offlineOk, onLoginError 
     const notice = expired ? <div className="banner">{t('Your session ended. Sign in again to continue.')}</div> : null;
     return <Login surface={surface} onDone={() => { setExpired(false); load(); }} extra={<>{notice}{loginExtra}</>} onError={onLoginError} />;
   }
+  if (me.twoStepSetup) {
+    const signOut = async () => { try { await api(surface).post('/api/auth/logout'); } catch { /* already out */ } session.clear(surface); setMe(null); };
+    return <TwoStepRequired surface={surface} onDone={load} onSignOut={signOut} />;
+  }
   return <MeCtx.Provider value={me}>{children}</MeCtx.Provider>;
 }
 
@@ -206,6 +213,7 @@ const SURFACE_TITLE: Record<Surface, string> = {
 function Login({ surface, onDone, extra, onError }: { surface: Surface; onDone: () => void; extra?: ReactNode; onError?: (e: ApiError) => void }) {
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
+  const [ticket, setTicket] = useState<string | null>(null);
   const { busy, run } = useAction();
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -214,6 +222,11 @@ function Login({ surface, onDone, extra, onError }: { surface: Surface; onDone: 
       throw err;
     }));
     if (!res) return;
+    if (res.twoStep === 'code') { setTicket(res.ticket); return; }
+    finish(res);
+  };
+  const finish = (res: any) => {
+    if (res.usedRecoveryCode) alert(t('You signed in with a recovery code. It will not work again. If you lost your phone, set up two-step sign-in again from the menu, or ask an administrator.'));
     if (!SURFACE_ROLES[surface].includes(res.actor.role)) {
       alert(t('That account can’t use the {app}.', { app: SURFACE_TITLE[surface] }));
       return;
@@ -221,6 +234,16 @@ function Login({ surface, onDone, extra, onError }: { surface: Surface; onDone: 
     session.setToken(surface, res.token);
     onDone();
   };
+  if (ticket) {
+    return (
+      <div className="login-wrap">
+        <div className="login-card">
+          <div className="row between"><BrandLogo large /><LangToggle /></div>
+          <CodeStep surface={surface} ticket={ticket} onDone={finish} onBack={() => { setTicket(null); setPassword(''); }} />
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="login-wrap">
       <form className="login-card" onSubmit={submit}>
@@ -261,9 +284,11 @@ export function Shell({ surface, nav, children }: { surface: Surface; nav: [stri
   const me = useMe();
   const logout = useLogout(surface);
   const [changing, setChanging] = useState(false);
+  const [twoStep, setTwoStep] = useState(false);
   return (
     <div className="shell">
       {changing && <ChangePassword surface={surface} onClose={() => setChanging(false)} />}
+      {twoStep && <TwoStepSettings surface={surface} onClose={() => setTwoStep(false)} />}
       <nav className="side">
         <div className="brand"><BrandLogo /></div>
         <div className="surface">{SURFACE_TITLE[surface]}</div>
@@ -273,6 +298,7 @@ export function Shell({ surface, nav, children }: { surface: Surface; nav: [stri
           <b>{me.name}</b>
           {roleLabel(me.role)}{me.company ? ` · ${me.company.name}` : ''}{me.station ? ` · ${me.station.name}` : ''}
           <div><button className="ghost sm" style={{ color: 'var(--accent-on-dark)', paddingLeft: 0 }} onClick={() => setChanging(true)}>{t('Change my password')}</button></div>
+          {TWO_STEP_ROLES.includes(me.role) && <div><button className="ghost sm" style={{ color: 'var(--accent-on-dark)', paddingLeft: 0 }} onClick={() => setTwoStep(true)}>{t('Two-step sign-in')}</button></div>}
           <div><button className="ghost sm" style={{ color: 'var(--accent-on-dark)', paddingLeft: 0 }} onClick={logout}>{t('Sign out')}</button></div>
           <div style={{ marginTop: 8 }}><LangToggle dark /></div>
         </div>

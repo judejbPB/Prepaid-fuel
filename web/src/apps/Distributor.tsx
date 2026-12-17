@@ -2,7 +2,7 @@ import { auditAction, auditDetails, auditEntity } from '../auditLabels';
 import { useState } from 'react';
 import { Link, Route, Routes } from 'react-router-dom';
 import { api, cap, date, gal, money, when } from '../api';
-import { Authed, Empty, Kpi, Modal, PageHead, Shell, Status, useAction, useLoad, useMe } from '../ui';
+import { Authed, Empty, Kpi, Modal, PageHead, Shell, Status, roleLabel, useAction, useLoad, useMe } from '../ui';
 import { SageExport } from './accounting';
 import { FuelAlerts } from './alerts';
 import { ReportsAssistant } from './assistant';
@@ -329,6 +329,7 @@ function Network() {
           </tbody>
         </table>
       </div>
+      {isAdmin && <StaffAccounts />}
       <div className="card white table-wrap mt">
         <h2>{t('Funded lots')}</h2>
         <table>
@@ -345,6 +346,32 @@ function Network() {
       </div>
       {modal && <NetworkModal modal={modal} stations={stations.data ?? []} companies={companies.data?.companies ?? []} onClose={() => setModal(null)} onDone={() => { setModal(null); reloadAll(); }} />}
     </>
+  );
+}
+
+/** Staff accounts and their two-step sign-in; an admin can reset someone's after a lost phone. */
+function StaffAccounts() {
+  const me = useMe();
+  const users = useLoad(() => d.get('/api/users'), []);
+  const { busy, run } = useAction();
+  const reset = async (u: any) => {
+    if (!confirm(t('Reset two-step sign-in for {name}? They will be signed out everywhere and set it up again at their next sign-in. Only do this after checking who is asking (in person or by phone).', { name: u.name }))) return;
+    if (await run(() => d.post(`/api/users/${u.id}/two-step/reset`), t('Two-step sign-in reset'))) users.reload();
+  };
+  return (
+    <div className="card white table-wrap mt">
+      <h2>{t('Staff accounts')}</h2>
+      <table>
+        <thead><tr><th>{t('Name')}</th><th>{t('Login')}</th><th>{t('Role')}</th><th>{t('Two-step sign-in')}</th><th></th></tr></thead>
+        <tbody>
+          {users.data?.filter((u: any) => u.role !== 'st_attendant').map((u: any) => (
+            <tr key={u.id}><td><b>{u.name}</b></td><td className="mono small">{u.login}</td><td>{roleLabel(u.role)}</td>
+              <td>{u.two_step ? <span className="badge ok">{t('Turned on')}</span> : <span className="badge">{t('Not turned on')}</span>}</td>
+              <td className="r">{u.two_step && u.id !== me.userId ? <button className="sm secondary" disabled={busy} onClick={() => reset(u)}>{t('Reset')}</button> : null}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

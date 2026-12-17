@@ -16,6 +16,16 @@ refunds; append-only double-entry ledger with daily balance checks; audit trail;
 - Failed sign-ins and locks are written to the audit log (`login.failed`, `login.locked`) with the address.
 - Staff passwords: at least 10 characters, not a common password, not containing the login.
   Employees keep 8 characters (they also have a PIN and a phone bound to their wallet).
+- **Two-step sign-in** (`server/src/two-step.ts`): after the password, a 6-digit code from an authenticator app
+  (standard TOTP: Google Authenticator, Microsoft Authenticator…). Required for distributor staff (admin,
+  treasury, approver): until they set it up, their session only reaches the set-up screens. Optional for company
+  staff and station managers. Each code works once (replay refused); one step of clock drift is accepted; wrong
+  codes count towards the same account lock as wrong passwords; the code step must follow the password within
+  5 minutes. Ten single-use recovery codes (stored hashed) for a lost phone. A distributor admin can reset
+  another person's two-step sign-in (never their own); that signs the person out everywhere and is audited.
+  The hosted demo does not require it (testers use the published passwords) but anyone can turn it on there.
+  The authenticator secret is stored in the database as is: a stolen database copy is already a full breach,
+  and backups are to be encrypted (below).
 - Everyone can change their password (current one required); every other session is then signed out.
   Passwords are stored exactly as typed, spaces included.
 
@@ -53,16 +63,14 @@ restore drill, refuses to start with demo accounts.
 
 ## Still open (in order)
 
-1. **Two-step sign-in for distributor staff** (admin, treasury, approver): a code from an authenticator app
-   at sign-in. They can activate lots and approve refunds, so a stolen password matters most there.
-2. **Staff account management**: an admin screen to disable a staff account and reset a forgotten password
+1. **Staff account management**: an admin screen to disable a staff account and reset a forgotten password
    (today it needs database access). Disabling must sign the account out everywhere.
-3. **Zod 4 upgrade**: `npm audit` reports a memory-exhaustion issue in zod 3 for oversized collections
+2. **Zod 4 upgrade**: `npm audit` reports a memory-exhaustion issue in zod 3 for oversized collections
    (GHSA-mrhx-c7xc-m3w5). Mitigated by the 1 MB body limit and the size limits on every list; the upgrade
    changes validation messages, which the French translations depend on, so it is its own change.
-4. **Alerts on attacks**: notify the distributor admin when an account is locked or many sign-ins fail.
-5. **Backups encrypted with our own key** (Litestream `age` encryption) in addition to the storage provider's.
-6. **External penetration test** (below), then fix what it finds before real money.
+3. **Alerts on attacks**: notify the distributor admin when an account is locked or many sign-ins fail.
+4. **Backups encrypted with our own key** (Litestream `age` encryption) in addition to the storage provider's.
+5. **External penetration test** (below), then fix what it finds before real money.
 
 ## Penetration test scope (for the tester)
 
@@ -74,7 +82,7 @@ restore drill, refuses to start with demo accounts.
   - reading or changing another company's or station's data;
   - paying at the pump without a valid wallet approval, or replaying one;
   - offline sync tampering;
-  - bypassing the sign-in lock or the idle sign-out;
+  - bypassing the sign-in lock, two-step sign-in or the idle sign-out;
   - statement upload parsing (Excel, CSV, PDF);
   - the AI features (prompt injection through uploaded statements or dispute text);
   - Android app storage and screenshots.
