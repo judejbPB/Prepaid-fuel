@@ -18,6 +18,8 @@ export interface Actor {
   employeeId: number | null;
   terminalId: number | null;
   deviceId: string | null;
+  /** Two-step sign-in is required for this account but not set up yet: only the set-up screens are open. */
+  twoStepSetup?: boolean;
 }
 
 export const DISTRIBUTOR: Role[] = ['dist_admin', 'dist_treasury', 'dist_approver'];
@@ -63,9 +65,19 @@ const BACK_OFFICE: Role[] = [...DISTRIBUTOR, ...COMPANY, 'st_manager'];
 // Compared against when the login does not exist, so an unknown login takes as long as a wrong password.
 let dummyHash: string | null = null;
 
+/**
+ * `twoStep`: for an account with two-step sign-in on, the password alone opens no session; `ticket` returns
+ * what the client needs for the code step (see two-step.ts). `required` says whether the role must use it.
+ */
+export interface TwoStepHooks {
+  ticket: (userId: number, deviceId: string | null) => { twoStep: 'code'; ticket: string };
+  required: (role: Role) => boolean;
+}
+
 export function login(
   db: Db,
   input: { login: string; password: string; deviceId?: string; terminalKey?: string; ip?: string },
+  twoStep?: TwoStepHooks,
 ) {
   const name = input.login.trim().toLowerCase();
   const accountKey = `login:${name}`;
@@ -78,6 +90,10 @@ export function login(
     recordFailure(db, ipKey, RULES.loginIp);
     db.audit(null, locked ? 'login.locked' : 'login.failed', 'user', user?.id ?? null, { login: name, ip: input.ip ?? null });
     throw new AppError(401, 'bad_credentials', 'Invalid login or password');
+  }
+  if (twoStep && user.totp_enabled_at) {
+    db.audit(user.id, 'login.password_ok', 'user', user.id, { ip: input.ip ?? null });
+    return twoStep.ticket(user.id, input.deviceId ?? null);
   }
   clearFailures(db, accountKey);
 
@@ -107,13 +123,20 @@ export function login(
     if (!emp.bound_device_id) db.run('UPDATE employees SET bound_device_id = ? WHERE id = ?', input.deviceId, emp.id);
   }
 
+  const res = openSession(db, user.id, terminalId, input.deviceId ?? null, input.ip);
+  if (twoStep?.required(user.role)) res.actor.twoStepSetup = true; // has none yet (checked above)
+  return res;
+}
+
+/** Opens a session for a user who has proved who they are (password, plus the code when two-step is on). */
+export function openSession(db: Db, userId: number, terminalId: number | null, deviceId: string | null, ip?: string, detail: Record<string, unknown> = {}) {
   const token = randomToken();
   db.run(
     "INSERT INTO sessions (token_hash, user_id, device_id, terminal_id, expires_at, last_seen) VALUES (?,?,?,?, datetime('now', ?), datetime('now'))",
-    sha256(token), user.id, input.deviceId ?? null, terminalId, `+${SESSION_HOURS} hours`,
+    sha256(token), userId, deviceId, terminalId, `+${SESSION_HOURS} hours`,
   );
-  db.audit(user.id, 'login', 'user', user.id, { terminalId, ip: input.ip ?? null });
-  return { token, actor: actorFor(db, user.id, terminalId, input.deviceId ?? null) };
+  db.audit(userId, 'login', 'user', userId, { terminalId, ip: ip ?? null, ...detail });
+  return { token, actor: actorFor(db, userId, terminalId, deviceId) };
 }
 
 export function actorFor(db: Db, userId: number, terminalId: number | null, deviceId: string | null): Actor {
@@ -136,11 +159,11 @@ export function actorFor(db: Db, userId: number, terminalId: number | null, devi
  * `x-background: 1` when nobody touched the page for a minute). It is served but does not count as activity,
  * so a dashboard left open still signs out after the idle limit.
  */
-export function authenticate(db: Db, token: string | undefined, background = false): Actor {
+export function authenticate(db: Db, token: string | undefined, background = false, twoStepRequired?: (role: Role) => boolean): Actor {
   if (!token) throw new AppError(401, 'unauthenticated', 'Sign in required');
   const hash = sha256(token);
   const s = db.get(
-    `SELECT s.*, u.status, u.role, s.last_seen < datetime('now', ?) AS idle, s.last_seen < datetime('now', '-5 minutes') AS stale
+    `SELECT s.*, u.status, u.role, u.totp_enabled_at, s.last_seen < datetime('now', ?) AS idle, s.last_seen < datetime('now', '-5 minutes') AS stale
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = ? AND s.expires_at > datetime('now')`,
     `-${IDLE_MINUTES} minutes`, hash,
@@ -154,7 +177,9 @@ export function authenticate(db: Db, token: string | undefined, background = fal
   }
   // Recorded at most every 5 minutes, to keep reads from writing on every request.
   if (!background && (s.stale || !s.last_seen)) db.run("UPDATE sessions SET last_seen = datetime('now') WHERE token_hash = ?", hash);
-  return actorFor(db, s.user_id, s.terminal_id, s.device_id);
+  const actor = actorFor(db, s.user_id, s.terminal_id, s.device_id);
+  if (!s.totp_enabled_at && twoStepRequired?.(s.role)) actor.twoStepSetup = true;
+  return actor;
 }
 
 export function logout(db: Db, token: string) {

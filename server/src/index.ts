@@ -19,7 +19,9 @@ const backupHours = Number(env.BACKUP_INTERVAL_HOURS ?? 6);
 const backupKeep = Number(env.BACKUP_KEEP ?? 28);
 
 mkdirSync(dirname(dbPath), { recursive: true });
-const ctx = createCtx(dbPath);
+// Two-step sign-in is required for distributor staff; TWO_STEP_REQUIRED=0 turns that off for local development
+// only (never in production).
+const ctx = createCtx(dbPath, { requireTwoStep: production || env.TWO_STEP_REQUIRED !== '0' });
 
 // First boot of a real deployment: create the distributor admin from the environment.
 if (!ctx.db.get('SELECT 1 FROM users LIMIT 1')) {

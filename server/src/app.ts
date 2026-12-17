@@ -2,7 +2,8 @@ import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { existsSync } from 'node:fs';
 import { z, ZodError } from 'zod';
-import { DISTRIBUTOR, authenticate, changePassword, login, logout, requireRole, type Actor } from './auth.js';
+import { DISTRIBUTOR, authenticate, changePassword, login, logout, openSession, requireRole, type Actor } from './auth.js';
+import * as twoStep from './two-step.js';
 import type { Ctx } from './context.js';
 import { AppError } from './errors.js';
 import { localize, localizePayload, localizeValidation, requestLang } from './i18n.js';
@@ -81,9 +82,16 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
     return localizeLedgerPayload(localizePayload(payload, lang), lang);
   });
 
+  const twoStepRequired = (role: Actor['role']) => twoStep.requiredFor(ctx, role);
+  const twoStepHooks = { ticket: (userId: number, deviceId: string | null) => twoStep.issueTicket(ctx.db, userId, deviceId), required: twoStepRequired };
+  const SETUP_ROUTES = new Set(['/api/me', '/api/auth/logout', '/api/auth/two-step', '/api/auth/two-step/setup', '/api/auth/two-step/enable']);
   const bearer = (req: FastifyRequest) => req.headers.authorization?.replace(/^Bearer\s+/i, '');
   const auth = async (req: FastifyRequest) => {
-    req.actor = authenticate(ctx.db, bearer(req), req.headers['x-background'] === '1');
+    req.actor = authenticate(ctx.db, bearer(req), req.headers['x-background'] === '1', twoStepRequired);
+    // Required but not set up yet: only the profile, sign-out and the two-step set-up are open.
+    if (req.actor.twoStepSetup && !SETUP_ROUTES.has(req.routeOptions.url ?? '')) {
+      throw new AppError(403, 'two_step_setup_required', 'Set up two-step sign-in to continue');
+    }
   };
   const params = (req: FastifyRequest) => z.object({ id }).parse(req.params).id;
   const body = <T extends z.ZodTypeAny>(schema: T, req: FastifyRequest): z.infer<T> => schema.parse(req.body ?? {});
@@ -106,7 +114,16 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
       ip: req.ip,
       deviceId: req.headers['x-device-id'] as string | undefined,
       terminalKey: req.headers['x-terminal-key'] as string | undefined,
-    });
+    }, twoStepHooks);
+  });
+
+  // Second step of sign-in: the code from the authenticator app (or a recovery code) for the ticket from the
+  // password step.
+  app.post('/api/auth/two-step/verify', async (req) => {
+    const b = body(z.object({ ticket: z.string().min(10).max(100), code: z.string().min(6).max(20) }), req);
+    const r = twoStep.redeemTicket(ctx.db, b.ticket, b.code, req.ip);
+    const res = openSession(ctx.db, r.userId, null, r.deviceId, req.ip, { two_step: r.usedRecovery ? 'recovery_code' : 'code' });
+    return { ...res, usedRecoveryCode: r.usedRecovery };
   });
 
   app.post('/api/terminals/activate', async (req) => admin.activateTerminal(ctx, body(z.object({ code: z.string().min(4).max(32) }), req).code, req.ip));
@@ -127,6 +144,15 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
       logout(ctx.db, bearer(req)!);
       return { ok: true };
     });
+    api.get('/api/auth/two-step', async (req) => twoStep.status(ctx, req.actor));
+    api.post('/api/auth/two-step/setup', async (req) => twoStep.beginSetup(ctx, req.actor));
+    api.post('/api/auth/two-step/enable', async (req) =>
+      twoStep.enable(ctx, req.actor, bearer(req)!, body(z.object({ code: z.string().min(6).max(10) }), req).code));
+    api.post('/api/auth/two-step/recovery-codes', async (req) =>
+      twoStep.regenerateRecovery(ctx, req.actor, body(z.object({ code: z.string().min(6).max(10) }), req).code));
+    api.post('/api/auth/two-step/disable', async (req) =>
+      twoStep.disable(ctx, req.actor, body(z.object({ password: z.string().min(1).max(200) }), req).password));
+    api.post('/api/users/:id/two-step/reset', async (req) => twoStep.adminReset(ctx, req.actor, params(req)));
     api.post('/api/auth/password', async (req) => {
       const b = body(z.object({ current: z.string().min(1).max(200), next: z.string().min(1).max(200) }), req);
       return changePassword(ctx.db, req.actor, bearer(req)!, b.current, b.next);
@@ -153,7 +179,7 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
     api.post('/api/terminals', async (req) => admin.createTerminal(ctx, req.actor, body(z.object({ stationId: id, label: z.string().min(2) }), req)));
     api.get('/api/users', async (req) => {
       requireRole(req.actor, ['dist_admin']);
-      return ctx.db.all("SELECT id, name, login, role, company_id, station_id, status FROM users WHERE role != 'employee' ORDER BY role, name");
+      return ctx.db.all("SELECT id, name, login, role, company_id, station_id, status, totp_enabled_at IS NOT NULL AS two_step FROM users WHERE role != 'employee' ORDER BY role, name");
     });
     api.post('/api/users', async (req) =>
       admin.createUser(ctx, req.actor, body(z.object({

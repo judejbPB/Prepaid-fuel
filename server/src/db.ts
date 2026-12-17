@@ -437,6 +437,23 @@ export class Db {
     // Idle sign-out for back-office sessions, and activation codes that expire.
     this.addColumns('sessions', { last_seen: 'TEXT' });
     this.addColumns('terminals', { activation_expires_at: 'TEXT' });
+    // Two-step sign-in (two-step.ts).
+    this.addColumns('users', { totp_secret: 'TEXT', totp_pending: 'TEXT', totp_enabled_at: 'TEXT', totp_last_step: 'INTEGER' });
+    this.raw.exec(`
+      CREATE TABLE IF NOT EXISTS recovery_codes (
+        id INTEGER PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id),
+        code_hash TEXT NOT NULL,
+        used_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS recovery_codes_user ON recovery_codes (user_id);
+      CREATE TABLE IF NOT EXISTS two_step_tickets (
+        ticket_hash TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id),
+        device_id TEXT,
+        tries INTEGER NOT NULL DEFAULT 0,
+        expires_at TEXT NOT NULL
+      );`);
   }
 
   private addColumns(table: string, columns: Record<string, string>) {

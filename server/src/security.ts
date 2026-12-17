@@ -58,6 +58,7 @@ export function clearFailures(db: Db, key: string) {
 /** Drops expired sessions and throttle rows that no longer matter (run hourly). */
 export function purgeExpired(db: Db) {
   db.run("DELETE FROM sessions WHERE expires_at <= datetime('now')");
+  db.run("DELETE FROM two_step_tickets WHERE expires_at <= datetime('now')");
   db.run("DELETE FROM auth_throttle WHERE (locked_until IS NULL OR locked_until <= datetime('now')) AND first_at <= datetime('now', '-1 day')");
 }
 

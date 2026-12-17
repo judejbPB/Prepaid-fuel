@@ -31,6 +31,11 @@ export interface Config {
    * device stays signed in to its terminal when an in-memory demo database is re-seeded.
    */
   demoTerminals: boolean;
+  /**
+   * Distributor staff (admin, treasury, approver) must use two-step sign-in. On by default; the hosted demo
+   * turns it off so testers can sign in with the published demo passwords (they can still turn it on).
+   */
+  requireTwoStep: boolean;
 }
 
 export const defaultConfig: Config = {
@@ -44,6 +49,7 @@ export const defaultConfig: Config = {
   offlineTerminalMinor: 10_000_000,
   offlinePackHours: 24,
   demoTerminals: false,
+  requireTwoStep: true,
 };
 
 export function createCtx(path = ':memory:', config: Partial<Config> = {}): Ctx {
