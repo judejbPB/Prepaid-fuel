@@ -4,6 +4,7 @@ import { api, ApiError, cap, session, SIGNED_OUT_EVENT, type Surface } from './a
 import { t } from './i18n';
 import { LangToggle } from './i18n/LangToggle';
 import { CodeStep, TWO_STEP_ROLES, TwoStepRequired, TwoStepSettings } from './two-step';
+import { FeedbackModal } from './feedback';
 
 // ---------------------------------------------------------------- data hooks
 
@@ -297,8 +298,10 @@ export function Shell({ surface, nav, children }: { surface: Surface; nav: [stri
   const logout = useLogout(surface);
   const [changing, setChanging] = useState(false);
   const [twoStep, setTwoStep] = useState(false);
+  const [feedback, setFeedback] = useState(false);
   return (
     <div className="shell">
+      {feedback && <FeedbackModal surface={surface} onClose={() => setFeedback(false)} />}
       {changing && <ChangePassword surface={surface} onClose={() => setChanging(false)} />}
       {twoStep && <TwoStepSettings surface={surface} onClose={() => setTwoStep(false)} />}
       <nav className="side">
@@ -311,6 +314,7 @@ export function Shell({ surface, nav, children }: { surface: Surface; nav: [stri
           {roleLabel(me.role)}{me.company ? ` · ${me.company.name}` : ''}{me.station ? ` · ${me.station.name}` : ''}
           <div><button className="ghost sm" style={{ color: 'var(--accent-on-dark)', paddingLeft: 0 }} onClick={() => setChanging(true)}>{t('Change my password')}</button></div>
           {TWO_STEP_ROLES.includes(me.role) && <div><button className="ghost sm" style={{ color: 'var(--accent-on-dark)', paddingLeft: 0 }} onClick={() => setTwoStep(true)}>{t('Two-step sign-in')}</button></div>}
+          <div><button className="ghost sm" style={{ color: 'var(--accent-on-dark)', paddingLeft: 0 }} onClick={() => setFeedback(true)}>{t('Give feedback')}</button></div>
           <div><button className="ghost sm" style={{ color: 'var(--accent-on-dark)', paddingLeft: 0 }} onClick={logout}>{t('Sign out')}</button></div>
           <div style={{ marginTop: 8 }}><LangToggle dark /></div>
         </div>

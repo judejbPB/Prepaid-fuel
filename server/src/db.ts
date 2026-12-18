@@ -487,6 +487,39 @@ CREATE UNIQUE INDEX IF NOT EXISTS settlement_sale_once ON settlement_items(redem
 CREATE UNIQUE INDEX IF NOT EXISTS settlement_reversal_once ON settlement_items(entry_id) WHERE kind = 'reversal' AND status = 'included' AND active = 1;
 CREATE INDEX IF NOT EXISTS settlement_items_by_settlement ON settlement_items(settlement_id);
 
+-- Pilot review: short ratings from drivers (after a fueling), attendants (after a shift) and anyone (general),
+-- read by the distributor. One rating per fueling or shift per person.
+CREATE TABLE IF NOT EXISTS feedback (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  role TEXT NOT NULL,
+  context TEXT NOT NULL CHECK (context IN ('fueling','shift','general')),
+  redemption_id INTEGER REFERENCES redemptions(id),
+  shift_id INTEGER REFERENCES shifts(id),
+  company_id INTEGER REFERENCES companies(id),
+  station_id INTEGER REFERENCES stations(id),
+  rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  comment TEXT,
+  status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','read')),
+  read_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS feedback_fueling_once ON feedback(user_id, redemption_id) WHERE redemption_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS feedback_shift_once ON feedback(user_id, shift_id) WHERE shift_id IS NOT NULL;
+
+-- The pilot being reviewed (one row): its dates, the client company, and the voucher programme's figures
+-- before ALFA, entered by the distributor for the before/after comparison.
+CREATE TABLE IF NOT EXISTS pilot_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  name TEXT,
+  start_date TEXT,
+  end_date TEXT,
+  company_id INTEGER REFERENCES companies(id),
+  baseline_json TEXT,
+  updated_by INTEGER REFERENCES users(id),
+  updated_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER PRIMARY KEY,
   actor_id INTEGER REFERENCES users(id),

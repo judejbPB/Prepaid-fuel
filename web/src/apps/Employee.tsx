@@ -13,6 +13,7 @@ import { LangToggle } from '../i18n/LangToggle';
 import { FuelNearMe } from './station-map';
 import { haitiDay } from '../station-offline';
 import { ruleLines, type Restrictions } from './restrictions';
+import { FeedbackModal, RateCard } from '../feedback';
 
 const e = api('employee');
 /** How long an approval code is shown; matches the station's challenge rotation plus grace. */
@@ -116,6 +117,7 @@ function Balance({ w }: { w: any }) {
   const navigate = useNavigate();
   const logout = useLogout('employee');
   const frozen = w.employee.status !== 'active' || w.employee.company_status !== 'active';
+  const [feedback, setFeedback] = useState(false);
   return (
     <div className="stack">
       <div className="row between"><div className="row" style={{ gap: 10 }}><img src="/alfa-logo.png" alt="ALFA" style={{ height: 18 }} /><h2>{t('My fuel')}</h2></div><div className="row" style={{ gap: 8 }}><LangToggle /><button className="ghost sm" onClick={logout}>{t('Sign out')}</button></div></div>
@@ -147,6 +149,8 @@ function Balance({ w }: { w: any }) {
           ))}
         </details>
       )}
+      <button className="ghost sm" style={{ alignSelf: 'center' }} onClick={() => setFeedback(true)}>{t('Give feedback')}</button>
+      {feedback && <FeedbackModal surface="employee" onClose={() => setFeedback(false)} />}
     </div>
   );
 }
@@ -333,6 +337,7 @@ function Receipt() {
       {done && <div className="kv" style={{ textAlign: 'left' }} data-testid="receipt-reconciled"><span>{t('Station record')}</span><ReconciledBadge s={r.settlement_status} /></div>}
       <div className="kv" style={{ textAlign: 'left' }}><span>{t('New balance')}</span><b>{money(wallet.data?.available_minor, wallet.data?.currency)}</b></div>
       {done && r.charged_minor < r.approved_minor && <p className="small muted">{t('{amount} not used was returned to your balance.', { amount: money(r.approved_minor - r.charged_minor, r.currency) })}</p>}
+      {done && !disputing && <RateCard surface="employee" target={{ context: 'fueling', redemptionId: r.id }} title={t('How did this fueling go?')} />}
       {done && <button className="secondary block" onClick={() => setDisputing(true)}>{t('Raise a dispute')}</button>}
       {r.status === 'approved' && <button className="ghost" onClick={async () => { try { await e.post(`/api/redemptions/${r.id}/cancel`); red.reload(); } catch (err: any) { alert(err.message); } }}>{t('Cancel before fueling')}</button>}
       <button className="ghost" onClick={() => navigate('/employee')}>{t('Back to my fuel')}</button>
