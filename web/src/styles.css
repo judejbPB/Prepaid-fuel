@@ -331,3 +331,26 @@ button.map-item:hover { background: var(--cream); color: var(--ink); }
 .import-table td { white-space: normal; vertical-align: top; }
 .modal.wide { width: min(860px, 100%); }
 .ready-name { white-space: nowrap; }
+
+/* Pilot feedback stars */
+.stars { display: flex; gap: 2px; align-items: center; }
+.stars button, .stars span { background: none; border: 0; padding: 0 2px; line-height: 1; color: var(--line, #d6d4e4); cursor: default; box-shadow: none; min-height: 0; }
+.stars button { cursor: pointer; }
+.stars .on { color: #f4b400; }
+.stars button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.dist-bar { display: grid; grid-template-columns: 34px 1fr 34px; gap: 8px; align-items: center; font-size: 13px; }
+.dist-bar .track { background: var(--line, #e6e4f0); border-radius: 4px; height: 10px; overflow: hidden; }
+.dist-bar .fill { background: #f4b400; height: 100%; }
+.compare td.better { color: var(--ok, #1a7f4b); font-weight: 600; }
+.compare td.worse { color: var(--bad); font-weight: 600; }
+@media print {
+  .results-print .card { break-inside: avoid; box-shadow: none; border: 1px solid #ccc; }
+  .results-print .grid.g4 { grid-template-columns: repeat(4, 1fr); }
+  .results-print .grid.g2 { grid-template-columns: repeat(2, 1fr); }
+  .shell:has(.results-print) { display: block; }
+  .shell:has(.results-print) > .side { display: none; }
+  .shell:has(.results-print) > .main { padding: 0; }
+  body:has(.results-print) .toast, body:has(.results-print) .toasts { display: none; }
+}
+.compare th, .compare td, .rate-groups td { white-space: normal; }

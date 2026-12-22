@@ -11,6 +11,7 @@ import {
   authorizeLocal, cancelLocal, completeLocal, createLocalRequest, isLocal, offlineStore, packUsable,
   refreshLocalRequest, syncAndRefresh, type OfflinePack,
 } from '../station-offline';
+import { RateCard } from '../feedback';
 import { Authed, BrandLogo, Empty, Kpi, PageHead, Shell, Status, useAction, useLoad, useLogout, useMe } from '../ui';
 import { ExceptionsPanel } from './shared';
 import { StationPerformance } from './station-perf';
@@ -393,6 +394,7 @@ function CloseShift({ onBack, onClosed }: { onBack: () => void; onClosed: () => 
           <Kpi label={t('Pump meter variance')} value={`${gal(result.variance_mgal, 1)} gal`} sub={t('{n} gal recorded', { n: gal(sum(digital.gallons), 1) })} />
         </div>
         <p className="small muted mt">{result.status === 'held' ? t('Next: manager explanation, then distributor decision.') : t('Shift reconciled. You can sign out.')}</p>
+        <div className="mt"><RateCard surface="station" target={{ context: 'shift', shiftId: result.id }} title={t('How did ALFA work during this shift?')} /></div>
       </div>
     );
   }

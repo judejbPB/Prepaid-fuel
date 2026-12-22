@@ -348,6 +348,29 @@ cd android && ./gradlew assembleStationDebug assembleWalletDebug
 - **Quick-start guides** at `/guides` (driver, attendant, station manager, company administrator), French and
   English, one printed sheet per role, naming the buttons exactly as the screens do.
 
+## Pilot review kit
+
+What the distributor brings to the contract meeting at the end of the pilot.
+
+- **Ratings (1–5 stars plus an optional comment).** Drivers rate a fueling on their receipt. Attendants rate their shift once it is closed. Everyone signed in to a console (distributor, company, station manager) and drivers in the wallet can use **Give feedback**. A fueling or shift is rated once per person.
+- **Pilot results** (`/distributor/pilot-results`, distributor staff). Covers the pilot period, or any dates and client company you pick:
+  - fuelings completed, fuel paid from wallets, median time from request to driver approval, share approved offline;
+  - disputes per 100 fuelings and the median time to settle them;
+  - shifts checked automatically and held for a difference;
+  - wallets set up out of drivers enrolled;
+  - fuelings per week;
+  - satisfaction by group, and comments shown without names.
+
+  **Print or save as PDF** prints the page without the menu.
+- **Before and after ALFA.** Under **Pilot settings** the distributor admin enters:
+  - the pilot's name, dates and client company;
+  - the voucher programme's monthly figures: vouchers used, vouchers lost, stolen or disputed, staff hours reconciling, and minutes per fueling at the pump.
+
+  The results page sets those figures next to the pilot's, scaled to 30 days. Saving the settings is audited.
+- **Feedback inbox.** On the same page, every rating with the person's name, to read and mark as read.
+
+API: `POST /api/feedback`, `GET /api/feedback/rated`, `GET /api/feedback`, `POST /api/feedback/:id/read`, `GET|POST /api/pilot/settings`, `GET /api/pilot/results?from&to&companyId`.
+
 ## Not yet built (pilot follow-ups)
 - Hardware-backed keys (Android Keystore) with biometric unlock alongside the PIN. (Signed release builds and
   the Play listing are ready; publishing on Google Play needs the upload key and a Play Console account.)

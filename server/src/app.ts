@@ -12,6 +12,7 @@ import * as monitor from './services/monitoring.js';
 import * as offlineLimits from './services/offline-limits.js';
 import * as roster from './services/roster-import.js';
 import * as pilot from './services/pilot.js';
+import * as review from './services/pilot-review.js';
 import { parseCsv } from './services/bank.js';
 import type { Ctx } from './context.js';
 import { AppError } from './errors.js';
@@ -378,6 +379,30 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
       }).refine((v) => !!v.csv !== !!v.xlsx, 'Send either csv or xlsx'), req);
       const sheet = b.xlsx ? readXlsx(Buffer.from(b.xlsx, 'base64')) : parseCsv(b.csv!);
       return b.commit ? roster.runImport(ctx, req.actor, params(req), sheet) : roster.previewImport(ctx, req.actor, params(req), sheet);
+    });
+    // Pilot review: ratings from everyone, read by the distributor; the pilot's settings and results page.
+    api.post('/api/feedback', async (req) => review.submitFeedback(ctx, req.actor, body(z.object({
+      context: z.enum(['fueling', 'shift', 'general']), refId: id.optional(),
+      rating: z.number().int().min(1).max(5), comment: z.string().max(1000).optional(),
+    }), req)));
+    api.get('/api/feedback/rated', async (req) => {
+      const q = z.object({ redemptionId: id.optional(), shiftId: id.optional() }).parse(req.query);
+      return review.hasRated(ctx, req.actor, q);
+    });
+    api.get('/api/feedback', async (req) => review.listFeedback(ctx, req.actor, z.object({ status: z.enum(['new', 'read']).optional() }).parse(req.query)));
+    api.post('/api/feedback/:id/read', async (req) => review.markRead(ctx, req.actor, params(req)));
+    api.get('/api/pilot/settings', async (req) => review.getSettings(ctx, req.actor));
+    api.post('/api/pilot/settings', async (req) => {
+      const n = z.number().nonnegative().max(1e7).nullable().optional();
+      const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable();
+      return review.saveSettings(ctx, req.actor, body(z.object({
+        name: z.string().max(120).nullable(), startDate: day, endDate: day, companyId: id.nullable(),
+        baseline: z.object({ vouchersPerMonth: n, problemsPerMonth: n, reconciliationHoursPerMonth: n, minutesPerFueling: n, note: z.string().max(500).nullable().optional() }),
+      }), req));
+    });
+    api.get('/api/pilot/results', async (req) => {
+      const q = z.object({ from: z.string().optional(), to: z.string().optional(), companyId: z.union([id, z.literal('all')]).optional() }).parse(req.query);
+      return review.results(ctx, req.actor, { from: q.from, to: q.to, companyId: q.companyId === 'all' ? null : q.companyId });
     });
     // Pilot readiness: set-up steps per company and station, from the live data (distributor staff).
     api.get('/api/pilot/readiness', async (req) => pilot.readiness(ctx, req.actor));
