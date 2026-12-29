@@ -67,6 +67,8 @@ export interface AppOptions {
   trustProxy?: boolean;
   /** Extra health facts (e.g. backup age); `ok: false` makes /api/health answer 503 so monitoring alerts. */
   health?: () => { ok: boolean } & Record<string, unknown>;
+  /** Hosted demo only: offers POST /api/demo/reset to the distributor admin, which calls this to start the demo over. */
+  demoReset?: () => void;
 }
 
 export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
@@ -188,6 +190,14 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
     api.post('/api/auth/two-step/disable', async (req) =>
       twoStep.disable(ctx, req.actor, body(z.object({ password: z.string().min(1).max(200) }), req).password));
     api.post('/api/users/:id/two-step/reset', async (req) => twoStep.adminReset(ctx, req.actor, params(req)));
+    if (opts.demoReset) {
+      const demoReset = opts.demoReset;
+      api.post('/api/demo/reset', async (req) => {
+        requireRole(req.actor, ['dist_admin']);
+        demoReset();
+        return { ok: true };
+      });
+    }
     api.post('/api/auth/password', async (req) => {
       const b = body(z.object({ current: z.string().min(1).max(200), next: z.string().min(1).max(200) }), req);
       return changePassword(ctx.db, req.actor, bearer(req)!, b.current, b.next);

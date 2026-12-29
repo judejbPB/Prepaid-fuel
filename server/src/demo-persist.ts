@@ -23,6 +23,7 @@ export class PersistentDemo {
   private version: string | null = null;
   private checkedAt = 0;
   private changesBefore = 0;
+  private resetPending = false;
 
   constructor(
     private store: SnapshotStore,
@@ -46,6 +47,18 @@ export class PersistentDemo {
       this.log(`loaded demo snapshot ${snap.version}`);
       return;
     }
+    await this.seedShared();
+    this.log(`seeded demo database (${this.version ?? 'not saved'})`);
+  }
+
+  /**
+   * Start the demo over from fresh demo data, for every instance. Takes effect when the current request
+   * ends (afterRequest), so the handler that asked never sees its database swapped under it.
+   */
+  requestReset() { this.resetPending = true; }
+
+  /** Seed a fresh database and save it as the first snapshot; if another instance got there first, use theirs. */
+  private async seedShared() {
     this.open(null);
     this.seed(this.ctx);
     this.version = await this.store.save(this.bytes(), null).catch((e) => { this.log(`snapshot save failed: ${e}`); return null; });
@@ -55,7 +68,6 @@ export class PersistentDemo {
       if (theirs) { this.open(theirs.bytes); this.version = theirs.version; }
     }
     this.checkedAt = Date.now();
-    this.log(`seeded demo database (${this.version ?? 'not saved'})`);
   }
 
   /** The snapshot version this instance is serving; sent to clients so their next request can ask for it. */
@@ -87,6 +99,7 @@ export class PersistentDemo {
    * report success.
    */
   async afterRequest(opts: { write: boolean } = { write: true }): Promise<boolean> {
+    if (this.resetPending) return this.reset();
     if (this.totalChanges() === this.changesBefore) return true;
     const next = await this.store.save(this.bytes(), this.version).catch((e) => { this.log(`snapshot save failed: ${e}`); return undefined; });
     // Store unreachable: keep the change locally; it is uploaded with this instance's next successful save.
@@ -98,9 +111,39 @@ export class PersistentDemo {
     return !opts.write;
   }
 
+  /** Replace the shared snapshot with fresh demo data (conditional on the version this instance serves). */
+  private async reset(): Promise<boolean> {
+    this.resetPending = false;
+    this.open(null);
+    this.seed(this.ctx);
+    const next = await this.store.save(this.bytes(), this.version).catch((e) => { this.log(`snapshot save failed: ${e}`); return undefined; });
+    if (next) {
+      this.version = next;
+      this.checkedAt = Date.now();
+      this.log(`demo reset to fresh data (${next})`);
+      return true;
+    }
+    // Lost a race or the store is unreachable: go back to whatever the store holds and report failure.
+    this.log(next === null ? 'snapshot conflict: demo reset lost to a concurrent save' : 'demo reset not saved');
+    this.version = null;
+    await this.reloadIfStale().catch((e) => this.log(`reload after failed reset failed: ${e}`));
+    return false;
+  }
+
   private async reloadIfStale() {
     const remote = await this.store.version();
-    if (remote && remote !== this.version) {
+    if (remote === null) {
+      // The snapshot was deleted after this instance loaded it (someone started the demo over from the
+      // store's dashboard): seed afresh like a cold start, or take the one another instance seeded first.
+      // Without this, a warm instance would keep serving, and then re-upload, the old data.
+      if (this.version !== null) {
+        this.log(`snapshot ${this.version} was deleted; starting the demo over`);
+        await this.seedShared();
+        this.log(`seeded demo database (${this.version ?? 'not saved'})`);
+      }
+      return;
+    }
+    if (remote !== this.version) {
       const snap = await this.store.load();
       if (snap) { this.open(snap.bytes); this.version = snap.version; this.log(`reloaded snapshot ${snap.version}`); }
     }

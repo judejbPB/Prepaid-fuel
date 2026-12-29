@@ -26,6 +26,9 @@ const blobStore: SnapshotStore = {
     return { bytes: new Uint8Array(await new Response(r.stream).arrayBuffer()), version: r.blob.etag };
   },
   async save(bytes, expected) {
+    // A conditional overwrite of a snapshot someone deleted (to start the demo over) must not bring the old
+    // data back: report it as a conflict, so the instance reloads and seeds afresh.
+    if (expected !== null && (await blobStore.version()) === null) return null;
     try {
       const r = await put(SNAPSHOT, Buffer.from(bytes), {
         access: 'private', addRandomSuffix: false, allowOverwrite: expected !== null,
@@ -59,7 +62,7 @@ if (persistent) {
   seedDemo(ctx);
 }
 // Vercel sets X-Forwarded-For to the real client, so sign-in limits apply per visitor, not to the whole demo.
-const app = buildApp(ctx, { trustProxy: true });
+const app = buildApp(ctx, { trustProxy: true, ...(persistent ? { demoReset: () => persistent.requestReset() } : {}) });
 if (persistent) attachDemoPersistence(app, persistent);
 // Started on the first request, which carries the OIDC token the store needs.
 let ready: Promise<void> | null = null;

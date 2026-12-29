@@ -280,7 +280,17 @@ Serverless instances start and stop on their own, so connect a **Vercel Blob** s
 (Storage → Create → Blob, private, connected to this project; it adds `BLOB_READ_WRITE_TOKEN`). The API then
 keeps its database there (`server/src/demo-persist.ts`): sign-ins, enrolled phones and sales survive cold
 starts, redeploys and requests that reach different instances. Without a store the demo lives in memory
-and resets whenever an instance restarts. To start the demo over, delete `demo/bousol-demo.db` from the store.
+and resets whenever an instance restarts.
+
+To start the demo over (no redeploy needed), either:
+- sign in as the distributor admin (`admin@bousol`) and call the reset route, which only exists in the hosted
+  demo with a Blob store. Every instance switches to the fresh data on its next request, and every session ends:
+  ```bash
+  curl -X POST https://<your-demo>/api/demo/reset -H "Authorization: Bearer <admin token>"
+  ```
+- or delete `demo/bousol-demo.db` from the Blob store in the Vercel dashboard. The next instance to write, or to
+  check the store (at most 30 seconds later for screens that only read), seeds fresh demo data and the others
+  load it; nothing re-uploads the old database.
 
 ## Android apps
 `mobile/` wraps the web app in two Android apps (Capacitor), built from one project as product flavors:

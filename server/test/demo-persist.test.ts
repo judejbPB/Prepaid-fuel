@@ -7,11 +7,13 @@ import { DEMO_PASSWORD, seedDemo } from '../src/demo.js';
 import { attachDemoPersistence, DEMO_VERSION_HEADER, PersistentDemo, type SnapshotStore } from '../src/demo-persist.js';
 
 /** In-memory stand-in for Vercel Blob with conditional writes. */
-function memoryStore(): SnapshotStore & { saves: number } {
+function memoryStore(): SnapshotStore & { saves: number; remove(): void } {
   let data: { bytes: Uint8Array; version: string } | null = null;
   let n = 0;
   return {
     saves: 0,
+    /** Like deleting the blob from the Vercel dashboard. */
+    remove() { data = null; },
     async version() { return data?.version ?? null; },
     async load() { return data ? { bytes: data.bytes.slice(), version: data.version } : null; },
     async save(bytes, expected) {
@@ -27,7 +29,7 @@ function memoryStore(): SnapshotStore & { saves: number } {
 async function instance(store: SnapshotStore, opts: { recheckMs?: number } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'bousol-demo-'));
   const demo = new PersistentDemo(store, join(dir, 'demo.db'), seedDemo, () => {}, opts.recheckMs);
-  const app = buildApp(demo.ctx);
+  const app = buildApp(demo.ctx, { demoReset: () => demo.requestReset() });
   attachDemoPersistence(app, demo);
   await demo.init();
   await app.ready();
@@ -35,7 +37,7 @@ async function instance(store: SnapshotStore, opts: { recheckMs?: number } = {})
     const res = await app.inject({ method, url, payload: o.body, headers: o.headers });
     return { status: res.statusCode, json: res.json(), version: res.headers[DEMO_VERSION_HEADER] as string | undefined };
   };
-  return Object.assign(call, { demo });
+  return Object.assign(call, { demo, app });
 }
 
 describe('persistent hosted demo', () => {
@@ -115,5 +117,83 @@ describe('persistent hosted demo: consistency', () => {
     expect(res).toMatchObject({ status: 503, json: { error: 'busy' } });
     // b dropped its unsaved copy and now serves the winning snapshot.
     expect(b.demo.currentVersion).toBe(await realVersion());
+  });
+});
+
+describe('persistent hosted demo: starting over', () => {
+  const signIn = async (inst: Awaited<ReturnType<typeof instance>>, login = 'admin@bousol') => {
+    const r = await inst('POST', '/api/auth/login', { body: { login, password: DEMO_PASSWORD } });
+    expect(r.status).toBe(200);
+    return { authorization: `Bearer ${r.json.token}` };
+  };
+  const loginRows = (inst: Awaited<ReturnType<typeof instance>>) =>
+    Number(inst.demo.ctx.db.get("SELECT COUNT(*) AS n FROM audit_log WHERE action LIKE 'login%'").n);
+
+  it('re-seeds a warm instance when the snapshot is deleted from the store, and never uploads the old data again', async () => {
+    const store = memoryStore();
+    const a = await instance(store, { recheckMs: 60_000 });
+    const b = await instance(store, { recheckMs: 60_000 });
+    const auth = await signIn(a);
+    expect(loginRows(a)).toBeGreaterThan(0);
+    const old = a.demo.currentVersion;
+
+    store.remove();
+    // The next write on a warm instance starts the demo over instead of failing or restoring the old copy.
+    const res = await a('POST', '/api/auth/login', { body: { login: 'treasury@bousol', password: DEMO_PASSWORD } });
+    expect(res.status).toBe(200);
+    expect(a.demo.currentVersion).not.toBe(old);
+    expect(await store.version()).toBe(a.demo.currentVersion);
+    // The old session belonged to the deleted database.
+    expect((await a('GET', '/api/me', { headers: auth })).status).toBe(401);
+
+    // The other warm instance follows on its next check, rather than seeding a second copy.
+    const savesBefore = store.saves;
+    expect((await b('GET', '/api/me', { headers: { ...auth, [DEMO_VERSION_HEADER]: res.version! } })).status).toBe(401);
+    expect(b.demo.currentVersion).toBe(a.demo.currentVersion);
+    expect(store.saves).toBe(savesBefore);
+  });
+
+  it('re-seeds on a plain read once the recheck window has passed', async () => {
+    const store = memoryStore();
+    const a = await instance(store, { recheckMs: 0 });
+    const auth = await signIn(a);
+    store.remove();
+    expect((await a('GET', '/api/me', { headers: auth })).status).toBe(401);
+    expect(await store.version()).toBe(a.demo.currentVersion);
+    expect(loginRows(a)).toBe(0);
+  });
+
+  it('lets the distributor admin start the demo over for every instance', async () => {
+    const store = memoryStore();
+    const a = await instance(store, { recheckMs: 60_000 });
+    const b = await instance(store, { recheckMs: 60_000 });
+    const admin = await signIn(a);
+    const treasury = await signIn(a, 'treasury@bousol');
+
+    expect((await a('POST', '/api/demo/reset', { headers: treasury })).status).toBe(403);
+    const res = await a('POST', '/api/demo/reset', { headers: admin });
+    expect(res.status).toBe(200);
+    expect(res.version).toBe(await store.version());
+    expect(loginRows(a)).toBe(0);
+    // Every session is gone, on this instance and on the other once it sees the new version.
+    expect((await a('GET', '/api/me', { headers: admin })).status).toBe(401);
+    expect((await b('GET', '/api/me', { headers: { ...treasury, [DEMO_VERSION_HEADER]: res.version! } })).status).toBe(401);
+    expect(b.demo.currentVersion).toBe(res.version);
+    // The fresh demo works as before.
+    await signIn(b);
+  });
+
+  it('refuses every route, the reset included, to a caller who is not signed in', async () => {
+    const a = await instance(memoryStore());
+    await a.app.ready();
+    const PUBLIC = new Set(['/api/health', '/api/app', '/api/auth/login', '/api/auth/two-step/verify', '/api/terminals/activate']);
+    const routes = a.app.routeList.filter((r) => r.url.startsWith('/api/') && !PUBLIC.has(r.url) && r.method !== 'HEAD' && r.method !== 'OPTIONS');
+    expect(routes.some((r) => r.url === '/api/demo/reset')).toBe(true);
+    const open: string[] = [];
+    for (const r of routes) {
+      const res = await a.app.inject({ method: r.method as any, url: r.url.replace(/:[a-zA-Z]+/g, '1'), payload: r.method === 'GET' ? undefined : {} });
+      if (res.statusCode !== 401) open.push(`${r.method} ${r.url} → ${res.statusCode}`);
+    }
+    expect(open).toEqual([]);
   });
 });
