@@ -1,0 +1,20 @@
+ALFA Wallet est l’application des chauffeurs dont l’entreprise paie le carburant avec ALFA, le programme de carburant prépayé propulsé par BOUSOL.
+
+Votre entreprise vous attribue un montant en gourdes. À la station partenaire :
+• le pompiste affiche un code QR avec le montant et le carburant ;
+• vous le scannez, vérifiez la station, le montant et le carburant ;
+• vous validez avec votre PIN à 4 chiffres ;
+• vous gardez le reçu dans l’application.
+
+Ce que vous pouvez faire :
+• voir votre solde disponible et vos plafonds ;
+• trouver les stations partenaires sur la carte ;
+• consulter vos achats, remboursements et reçus ;
+• fonctionner même lorsque la station est hors ligne, dans les limites fixées par le distributeur.
+
+Sécurité :
+• votre portefeuille est lié à votre téléphone ;
+• chaque achat exige votre PIN ;
+• les captures d’écran sont bloquées dans l’application.
+
+ALFA Wallet est réservé aux chauffeurs inscrits par une entreprise cliente. Vos identifiants vous sont remis par votre entreprise.

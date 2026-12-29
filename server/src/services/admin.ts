@@ -1,5 +1,6 @@
 import { COMPANY, DISTRIBUTOR, hashSecret, randomToken, requireCompany, requireRole, sha256, verifySecret, type Actor, type Role } from '../auth.js';
 import type { Ctx } from '../context.js';
+import { describe as describeRules } from '../restrictions.js';
 import { badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { acct, type Line } from '../ledger.js';
 import { PIN_KDF, validatePublicJwk } from '../offline.js';
@@ -153,6 +154,7 @@ export function createEmployee(
 
 export function listEmployees(ctx: Ctx, actor: Actor, companyId: number) {
   requireCompany(actor, companyId);
+  const company = ctx.db.get('SELECT * FROM companies WHERE id = ?', companyId);
   return ctx.db
     .all(
       `SELECT e.id, e.name, e.dept, e.phone, e.status, EXISTS (SELECT 1 FROM employee_devices d WHERE d.employee_id = e.id AND d.status = 'active') AS has_pin,
@@ -165,6 +167,7 @@ export function listEmployees(ctx: Ctx, actor: Actor, companyId: number) {
       ...e,
       available_minor: ctx.ledger.balance(acct.available(e.id)),
       reserved_minor: ctx.ledger.balance(acct.reserved(e.id)),
+      restrictions: describeRules(ctx, ctx.db.get('SELECT * FROM employees WHERE id = ?', e.id), company),
     }));
 }
 

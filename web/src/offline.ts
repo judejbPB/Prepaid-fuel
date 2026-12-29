@@ -21,6 +21,8 @@ export interface Challenge {
   c: string;
   n: string;
   s: string;
+  /** Station id (newer terminals): lets the phone warn about a station the driver may not use. */
+  i?: number;
   p: number;
   g: string;
   a: number | null;

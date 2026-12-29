@@ -29,6 +29,13 @@ const ACTIONS: Record<string, () => string> = {
   'refund.pay': () => t('Refund paid'), 'refund.reject': () => t('Refund rejected'), 'refund.request': () => t('Refund requested'),
   'shift.close': () => t('Shift closed'), 'shift.open': () => t('Shift opened'), 'station.create': () => t('Station created'),
   'terminal.activate': () => t('Terminal activated'), 'terminal.create': () => t('Terminal created'), 'user.create': () => t('User created'),
+  'monitor.receipt_check': () => t('Receipt checked'),
+  'offline_limits.lower': () => t('Offline limits lowered'), 'offline_limits.propose': () => t('Higher offline limits proposed'),
+  'offline_limits.approve': () => t('Offline limits change approved'), 'offline_limits.reject': () => t('Offline limits change rejected'),
+  'offline_limits.cancel': () => t('Offline limits change withdrawn'),
+  'settlement.prepare': () => t('Station settlement prepared'), 'settlement.approve': () => t('Station settlement approved'),
+  'settlement.pay': () => t('Station settlement paid'), 'settlement.cancel': () => t('Station settlement cancelled'),
+  'employee.restrictions': () => t('Driver restrictions changed'), 'company.require_plate': () => t('Vehicle plate requirement changed'),
   'user.disable': () => t('Account disabled'), 'user.enable': () => t('Account enabled'),
   'user.password_reset': () => t('Password reset by an administrator'), 'user.unlock': () => t('Account unlocked'),
   'password.change': () => t('Password changed'), 'password.change_failed': () => t('Wrong current password'),
@@ -46,7 +53,8 @@ const FIELDS: Record<string, () => string> = {
   terminalId: () => t('Terminal'), reason: () => t('Reason'), reference: () => t('Reference'), code: () => t('Code'),
   label: () => t('Label'), stationId: () => t('Station'), companyId: () => t('Company'), status: () => t('Status'),
   from: () => t('From'), to: () => t('To'), entries: () => t('Entries'), format: () => t('File'), mode: () => t('Detail'),
-  journal: () => t('Journal code'), suggestions: () => t('AI suggestions'), source: () => t('File'), rule: () => t('Rule'), suggestion: () => t('AI suggestion'), message: () => t('Message'), question: () => t('Question'), tools: () => t('Reports used'), note: () => t('Note'), sessions_ended: () => t('Devices signed out'), other_sessions_ended: () => t('Other devices signed out'),
+  journal: () => t('Journal code'), suggestions: () => t('AI suggestions'), source: () => t('File'), rule: () => t('Rule'), suggestion: () => t('AI suggestion'), message: () => t('Message'), question: () => t('Question'), tools: () => t('Reports used'), note: () => t('Note'), sessions_ended: () => t('Devices signed out'), before: () => t('Before'), after: () => t('After'), required: () => t('Required'), other_sessions_ended: () => t('Other devices signed out'),
+  periodEnd: () => t('Up to'), found: () => t('Found'), scope: () => t('Scope'), gallons: () => t('Gallons'), net: () => t('Net owed'), sales: () => t('Fuelings'), held: () => t('Held back'), overrides: () => t('Overrides'),
 };
 
 export const auditAction = (code: string) => ACTIONS[code]?.() ?? code;
@@ -56,7 +64,7 @@ const ENTITIES: Record<string, () => string> = {
   batch: () => t('Allocation batch'), company: () => t('Company'), contract: () => t('Contract price'), employee: () => t('Employee'),
   exception: () => t('Exception'), funding: () => t('Funding'), lot: () => t('Lot'), recurring: () => t('Recurring benefit'),
   redemption: () => t('Fuel request'), refund: () => t('Refund'), shift: () => t('Shift'), station: () => t('Station'),
-  terminal: () => t('Terminal'), user: () => t('User'),
+  terminal: () => t('Terminal'), user: () => t('User'), settlement: () => t('Station settlement'), offline_limits: () => t('Offline limits'),
 };
 
 export const auditEntity = (entity: string | null) => (entity ? ENTITIES[entity]?.() ?? cap(entity) : '');

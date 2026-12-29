@@ -33,6 +33,8 @@ export const session = {
 };
 
 export const SIGNED_OUT_EVENT = 'bousol:signed-out';
+/** The server refused this Android build as too old (426): the app shows its update screen. */
+export const UPDATE_REQUIRED_EVENT = 'bousol:update-required';
 
 // Back-office screens sign out after an hour without use (server/src/auth.ts). Screens refresh themselves every
 // few seconds, so a request only counts as use when the person touched the page in the last minute; the others
@@ -70,6 +72,7 @@ export function api(surface: Surface) {
         // Let the app show the sign-in screen instead of leaving a screen whose buttons all fail.
         window.dispatchEvent(new CustomEvent(SIGNED_OUT_EVENT, { detail: surface }));
       }
+      if (res.status === 426 && data.error === 'update_required') window.dispatchEvent(new CustomEvent(UPDATE_REQUIRED_EVENT));
       throw new ApiError(res.status, data.error ?? 'error', data.message ?? res.statusText);
     }
     return data as T;

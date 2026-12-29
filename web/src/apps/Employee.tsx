@@ -11,6 +11,9 @@ import { Authed, Empty, Status, useAction, useLoad, useLogout, useMe } from '../
 import { locale, t } from '../i18n';
 import { LangToggle } from '../i18n/LangToggle';
 import { FuelNearMe } from './station-map';
+import { haitiDay } from '../station-offline';
+import { ruleLines, type Restrictions } from './restrictions';
+import { FeedbackModal, RateCard } from '../feedback';
 
 const e = api('employee');
 /** How long an approval code is shown; matches the station's challenge rotation plus grace. */
@@ -114,6 +117,7 @@ function Balance({ w }: { w: any }) {
   const navigate = useNavigate();
   const logout = useLogout('employee');
   const frozen = w.employee.status !== 'active' || w.employee.company_status !== 'active';
+  const [feedback, setFeedback] = useState(false);
   return (
     <div className="stack">
       <div className="row between"><div className="row" style={{ gap: 10 }}><img src="/alfa-logo.png" alt="ALFA" style={{ height: 18 }} /><h2>{t('My fuel')}</h2></div><div className="row" style={{ gap: 8 }}><LangToggle /><button className="ghost sm" onClick={logout}>{t('Sign out')}</button></div></div>
@@ -122,11 +126,12 @@ function Balance({ w }: { w: any }) {
       <div className="balance-card">
         <div className="sub">{t('Available')}</div>
         <div className="big num">{money(w.spendable_minor, w.currency)}</div>
-        <div className="sub">{t('Diesel or gasoline')}{w.next_expiry ? ' · ' + t('earliest expiry {date}', { date: date(w.next_expiry) }) : ''}</div>
+        <div className="sub">{w.restrictions?.grades ? w.restrictions.grades.map(cap).join(', ') : t('Diesel or gasoline')}{w.next_expiry ? ' · ' + t('earliest expiry {date}', { date: date(w.next_expiry) }) : ''}</div>
       </div>
+      <MyRules w={w} />
       <div>
         <div className="small muted" style={{ marginBottom: 4 }}>{t('About how much fuel that buys')}</div>
-        {w.prices.map((p: any) => (
+        {w.prices.filter((p: any) => !w.restrictions?.grades || w.restrictions.grades.includes(p.grade)).map((p: any) => (
           <div className="kv" key={p.grade}>
             <span>{cap(p.grade)} <span className="small muted">{t('at {price}/gal', { price: money(p.price_minor, p.currency) })}</span></span>
             <b className="num">≈ {gal(Math.floor((Math.max(0, w.spendable_minor) * 1000) / p.price_minor), 1)} gal</b>
@@ -144,8 +149,56 @@ function Balance({ w }: { w: any }) {
           ))}
         </details>
       )}
+      <button className="ghost sm" style={{ alignSelf: 'center' }} onClick={() => setFeedback(true)}>{t('Give feedback')}</button>
+      {feedback && <FeedbackModal surface="employee" onClose={() => setFeedback(false)} />}
     </div>
   );
+}
+
+/** The company's rules for this driver, and what is left today and this month. */
+function MyRules({ w }: { w: any }) {
+  const r: Restrictions | undefined = w.restrictions;
+  const lines = ruleLines(r, w.currency);
+  if (!r || !lines.length) return null;
+  const left = leftToday(w);
+  return (
+    <div className="card" style={{ padding: 12 }}>
+      <div className="small muted" style={{ marginBottom: 6 }}>{t('Set by {company}', { company: w.employee.company_name })}</div>
+      <div className="row" style={{ flexWrap: 'wrap', gap: 4 }}>{lines.map((l) => <span key={l} className="badge info">{l}</span>)}</div>
+      {r.stations && r.stations.length > 1 && <div className="small muted" style={{ marginTop: 6 }}>{r.stations.map((s) => s.name).join(' · ')}</div>}
+      {(left !== null || r.left_month_minor !== null) && (
+        <div className="small" style={{ marginTop: 6 }}>
+          {left !== null && <span>{t('Left today: {amount}', { amount: money(left, w.currency) })}</span>}
+          {left !== null && r.left_month_minor !== null && ' · '}
+          {r.left_month_minor !== null && <span>{t('Left this month: {amount}', { amount: money(Math.max(0, r.left_month_minor - pendingTotal(w)), w.currency) })}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const pendingTotal = (w: any) => (w.pending ?? []).reduce((s: number, p: any) => s + p.max, 0);
+
+/** What the daily cap still allows: the server's figure (if synced today) less approvals not yet synced. */
+function leftToday(w: any): number | null {
+  const r: Restrictions | undefined = w.restrictions;
+  if (!r || r.daily_cap_minor === null) return null;
+  const fromServer = haitiDay(new Date(w.synced_at)) === haitiDay() ? (r.left_today_minor ?? r.daily_cap_minor) : r.daily_cap_minor;
+  return Math.max(0, fromServer - pendingTotal(w));
+}
+
+/** Why this phone should not approve this request (the station checks again; this saves a wasted PIN). */
+function ruleBlock(w: any, ch: { i?: number; g: string }, amount: number): string | null {
+  const r: Restrictions | undefined = w.restrictions;
+  if (!r) return null;
+  if (r.plate_required && !r.vehicle_plate) return t('Your company has not added your vehicle plate yet. Ask them to add it before fueling.');
+  if (r.grades && !r.grades.includes(ch.g)) return t('Your company does not allow {grade} on this wallet.', { grade: cap(ch.g) });
+  if (r.stations && ch.i != null && !r.stations.some((s) => s.id === ch.i)) return t('Your company does not allow fueling at this station.');
+  if (r.per_fill_cap_minor !== null && amount > r.per_fill_cap_minor) return t('This is more than your limit per fill-up ({amount}).', { amount: money(r.per_fill_cap_minor, w.currency) });
+  const left = leftToday(w);
+  if (left !== null && amount > left) return t('This is more than you have left today ({amount}).', { amount: money(left, w.currency) });
+  if (r.left_month_minor !== null && amount > r.left_month_minor - pendingTotal(w)) return t('This is more than you have left this month.');
+  return null;
 }
 
 /** One-time, online: creates this phone's signing key and registers it with the PIN. */
@@ -198,6 +251,7 @@ function Confirm({ w, challenge, onCode }: { w: any; challenge: string | null; o
   const price = w.prices.find((p: any) => p.grade === ch.g)?.price_minor;
   const gallons = ch.q ?? (price ? Math.floor((ch.a! * 1000) / price) : null);
   const short = max !== null && max > w.spendable_minor;
+  const blocked = max !== null ? ruleBlock(w, ch, max) : null;
   const press = (k: string) => setPin((p) => (k === '⌫' ? p.slice(0, -1) : p.length < 6 ? p + k : p));
   const confirm = async () => {
     const out = await run(() => approveChallenge(w.employee.id, ch, max!, pin));
@@ -218,7 +272,7 @@ function Confirm({ w, challenge, onCode }: { w: any; challenge: string | null; o
       {max === null ? <div className="banner bad">{t('No {grade} price on this phone yet. Connect once to sync.', { grade: cap(ch.g) })}</div> : <>
         <div><div className="muted">{t('Amount')}</div><div style={{ fontSize: 40, fontWeight: 700 }} className="num">{money(max, w.currency)}</div>
           <div className="small muted">{ch.a != null ? '≈ ' : ''}{gal(gallons, 2)} gal{price ? ' ' + t('at {price}/gal', { price: money(price, w.currency) }) : ''} · {t('you have {amount}', { amount: money(w.spendable_minor, w.currency) })}</div></div>
-        {short ? <div className="banner bad">{t('Your balance is too low for this request.')}</div> : <>
+        {blocked ? <div className="banner bad">{blocked}</div> : short ? <div className="banner bad">{t('Your balance is too low for this request.')}</div> : <>
           <div className="muted">{t('Confirm with PIN')}</div>
           <div className="pin-dots">{[0, 1, 2, 3].map((i) => <span key={i} className={pin.length > i ? 'on' : ''} />)}</div>
           <div className="keypad">{['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'].map((k) => k ? <button key={k} onClick={() => press(k)}>{k}</button> : <span key="blank" />)}</div>
@@ -278,9 +332,12 @@ function Receipt() {
       <h2>{done ? t('Redeemed') : r.status === 'approved' ? t('Approved — attendant is dispensing') : cap(r.status)}</h2>
       <div style={{ fontSize: 26, fontWeight: 700 }} className="num">{money(done ? r.charged_minor : r.approved_minor, r.currency)}</div>
       <div>{gal(done ? r.dispensed_mgal : r.approved_mgal, 2)} gal {cap(r.grade)} · {money(r.price_minor, r.currency)}/gal</div>
-      <div className="muted">{r.station_name} · {t('Pump {n}', { n: r.pump })}</div>
+      <div className="muted">{r.station_name} · {t('Pump {n}', { n: r.pump })}{r.vehicle_plate ? ` · ${r.vehicle_plate}` : ''}</div>
+      <div className="kv" style={{ textAlign: 'left' }}><span>{t('Receipt code')}</span><b className="mono">{r.code}</b></div>
+      {done && <div className="kv" style={{ textAlign: 'left' }} data-testid="receipt-reconciled"><span>{t('Station record')}</span><ReconciledBadge s={r.settlement_status} /></div>}
       <div className="kv" style={{ textAlign: 'left' }}><span>{t('New balance')}</span><b>{money(wallet.data?.available_minor, wallet.data?.currency)}</b></div>
       {done && r.charged_minor < r.approved_minor && <p className="small muted">{t('{amount} not used was returned to your balance.', { amount: money(r.approved_minor - r.charged_minor, r.currency) })}</p>}
+      {done && !disputing && <RateCard surface="employee" target={{ context: 'fueling', redemptionId: r.id }} title={t('How did this fueling go?')} />}
       {done && <button className="secondary block" onClick={() => setDisputing(true)}>{t('Raise a dispute')}</button>}
       {r.status === 'approved' && <button className="ghost" onClick={async () => { try { await e.post(`/api/redemptions/${r.id}/cancel`); red.reload(); } catch (err: any) { alert(err.message); } }}>{t('Cancel before fueling')}</button>}
       <button className="ghost" onClick={() => navigate('/employee')}>{t('Back to my fuel')}</button>
@@ -288,6 +345,11 @@ function Receipt() {
     </div>
   );
 }
+
+/** Synced fuelings are recorded; once the station's settlement covering it is approved, it is reconciled. */
+const ReconciledBadge = ({ s }: { s: string | null }) => (s === 'approved' || s === 'paid'
+  ? <span className="badge ok">{t('Reconciled')}</span>
+  : <span className="badge">{t('Recorded, not reconciled yet')}</span>);
 
 function DisputeForm({ id, onDone, onCancel }: { id: number; onDone: () => void; onCancel: () => void }) {
   const [reason, setReason] = useState('');
@@ -321,7 +383,7 @@ function History({ w, reload, online }: { w: any; reload: () => void; online: bo
       {w.history.map((r: any) => (
         <div key={r.id} className="card" style={{ padding: 12, cursor: 'pointer' }} onClick={() => navigate(`/employee/receipt/${r.id}`)}>
           <div className="row between"><b>{r.charged_minor != null ? money(r.charged_minor, r.currency) : r.approved_minor != null ? money(r.approved_minor, r.currency) : '—'} · {cap(r.grade)}{r.dispensed_mgal ? ` ${gal(r.dispensed_mgal, 1)} gal` : ''}</b><Status s={r.status} /></div>
-          <div className="small muted">{r.station_name} · {t('Pump {n}', { n: r.pump })} · {when(r.completed_at ?? r.created_at)}</div>
+          <div className="small muted">{r.station_name} · {t('Pump {n}', { n: r.pump })} · {when(r.completed_at ?? r.created_at)}{(r.settlement_status === 'approved' || r.settlement_status === 'paid') ? ` · ${t('Reconciled')}` : ''}</div>
         </div>
       ))}
       {w.disputes.length > 0 && <>

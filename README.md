@@ -123,17 +123,91 @@ PIN key itself), their balance at download time, company contract prices and lim
 
 - shows the same rotating challenge QR and checks the phone's answer locally: ECDSA signature, PIN proof,
   single-use counter, request code and nonce, price, and the employee's signed maximum;
-- applies offline limits: **5,000 HTG per employee per terminal** and **100,000 HTG per terminal**, never
-  above the employee's balance in the pack; the pack expires after **24 hours**;
+- applies **Bandari's offline limits** for that station (see below), never above the employee's balance in
+  the pack;
 - locks an employee locally after 5 wrong PINs and queues each completed sale on the device.
 
 On reconnect, queued sales sync automatically and idempotently (a resend never double-posts). The server
 re-verifies everything. Each phone approval counter is accepted once across all terminals, so a code
 reused at two stations is rejected. If an employee spent the same balance offline at two stations, the
 gap is charged to the company's unallocated funds; anything still uncovered opens an `offline_shortfall`
-exception. Sales that fail verification open an `offline_rejected` exception, which a manager acknowledges
-with maker-checker. Shift close is blocked until the queue is synced, so reconciliation always includes
+exception. Sales that fail verification open an `offline_rejected` exception. A manager acknowledges these
+offline reviews with a note, and a second person approves. Shift close is blocked until the queue is synced, so reconciliation always includes
 offline sales.
+
+### Offline limits (set by Bandari)
+Bandari sets the offline risk it accepts in Distributor → *Offline limits*:
+- whether offline mode is on;
+- the most per offline sale;
+- the most per driver, and how many sales per driver, between syncs;
+- the most per terminal between syncs;
+- how long an offline pack stays valid.
+
+The pilot starts at **one offline sale per driver**, **5,000 HTG per sale and per driver**, **100,000 HTG per
+terminal** and a **24-hour pack**. These are the network limits. Each station can override any of them; for
+example, give a poorly connected station more room, or turn offline off for a station under review.
+
+- **Lowering** a limit (or turning offline off) applies at once, so Bandari can react to fraud straight away.
+  **Raising** one (or turning offline back on) waits for a second person, an admin or approver who did not
+  propose it. Every change, with its reason, is in the history and the audit log.
+- Terminals get new limits with their next offline pack, within a minute of being online. A station with
+  offline turned off loses its pack and can't sell offline.
+- Synced sales are checked against the limits in the pack the terminal sold with. A sale over the limit per
+  sale, beyond the driver's sales or amount, beyond the terminal total, or made after the pack expired is
+  still posted (the fuel is in the tank). It also opens an `offline_restriction` exception for review.
+
+### Driver restrictions
+A company approver sets, per driver (Employees → *Restrictions*): the fuel types allowed, the stations
+allowed, caps per fill-up, per day and per month (HTG, Haiti calendar), and the vehicle plate. A company can
+also require a plate for every driver. The rules are checked:
+
+- **online**, when the station submits the phone's approval: a refused fueling never reserves money;
+- **offline**, by the terminal from its pack (the rules narrowed to that station, plus what the driver used
+  that day and month at download time, plus the terminal's own offline sales);
+- **at sync**, again on the server. A sale that broke a rule changed after the download is still posted (the
+  fuel is in the tank) and opens an `offline_restriction` exception for review.
+
+The attendant sees the plate before fueling, and it is stored on each fueling and its receipt. The driver's
+phone shows the rules and what is left today and this month, and refuses to sign a request it knows breaks
+them. Every change is in the audit log with the rules before and after.
+
+### Station settlement
+What Bandari owes each station for the fuel drivers redeemed there is settled in its own record
+(Distributor → *Station settlement*), separate from the ledger: the station's fuel sales (`stn:N:clearing`)
+stay as the reports read them, and the payment itself happens at the bank.
+
+- **Treasury prepares** a settlement for a station up to a date (Haiti calendar). It takes every confirmed
+  fueling not yet settled, with refunds already made on it deducted beside it, and deducts refunds approved
+  since on fuelings settled earlier. Each fueling is settled exactly once.
+- **Held back automatically**: a fueling with an open dispute or offline review, or on a shift that is still
+  open or has an unexplained variance. It waits for the next settlement once cleared.
+- **Overrides**: the preparer can include a held fueling on purpose, with a note; the approver sees it flagged.
+- **A second person approves** (not the preparer). The holds are checked again first: if a dispute, review or
+  refund changed anything since it was prepared, approval is refused and the settlement is cancelled and
+  prepared again.
+- **Treasury records the payment reference** (not the approver). A settlement can be cancelled, with a
+  reason, until it is paid; its fuelings can then be settled again.
+- The driver's receipt shows **Reconciled** once the fueling is in an approved settlement (a sale still on the
+  phone shows *Not yet synced*, a synced one *Recorded, not reconciled yet*). Every step is in the audit log.
+
+### Console monitoring
+Distributor → *Monitoring* is read-only and has four tabs:
+
+- **Transactions**: every fueling, with filters for dates (Haiti calendar), station, status, online or offline, and search by
+  code, driver, plate or company. Each one is checked against its own records:
+  - **Mismatches**: no ledger entry; the ledger amount differs from the receipt (an offline shortfall is
+    accounted for); gallons × price doesn't match the amount; charged more than the driver approved; an online
+    fueling with no phone signature.
+  - **To check**: approved but never completed after 30 minutes; an offline sale synced more than 24 hours late.
+- **Terminals**: each terminal reports every minute while online (`POST /api/station/heartbeat`). It sends the
+  sales still saved offline (how many, how much, the oldest), and its offline pack download and last sync are
+  recorded. A terminal that goes quiet during a shift, or with sales still on it, is marked *Act now*.
+- **Driver phones**: when each phone was set up, its last approval and how many approvals in 30 days. Drivers
+  with no phone, a phone changed 3 or more times in 30 days (a shared or stolen wallet shows up this way) or a
+  wallet locked by wrong PINs are flagged.
+- **Check a receipt**: enter the code from a driver's phone or a slip, and the amount and gallons shown on it.
+  The console says whether it matches the record, and a code that isn't on record is reported as not genuine.
+  Each check is in the audit log. The driver's receipt now shows its code.
 
 ### Controls
 - **Maker-checker** wherever money moves: the person who matches a deposit can't activate it;
@@ -213,8 +287,8 @@ and resets whenever an instance restarts. To start the demo over, delete `demo/b
 
 | App | Package | Opens |
 |---|---|---|
-| BOUSOL Station | `ht.bousol.station` | `/station` (tablet or phone at the pump) |
-| BOUSOL Wallet | `ht.bousol.wallet` | `/employee` |
+| ALFA Station | `ht.bousol.station` | `/station` (tablet or phone at the pump) |
+| ALFA Wallet (driver app) | `ht.bousol.wallet` | `/employee` |
 
 Both block screenshots, screen recording and the recent-apps preview (`FLAG_SECURE`), ask for the camera
 for QR scanning, and keep working offline after the first launch (the web app's service worker). The
@@ -222,8 +296,37 @@ GitHub Actions workflow `Android test build` builds both on every change under `
 them as the `android-test` pre-release; run it by hand to point the apps at another server (`app_url`).
 
 Test builds are signed with `mobile/android/app/test-builds.keystore`, a public key that exists only so a
-new test APK installs over the previous one. Store releases must be signed with a private key
-(Play App Signing).
+new test APK installs over the previous one. It is never used for releases.
+
+### Releases (signed, for drivers and Google Play)
+The workflow `Android release` (run by hand, input `version_name` such as `1.0.0`) builds both apps signed
+with the private upload key: an `.aab` per app for Google Play (in the run's artifact) and a signed APK per app,
+published as the GitHub release `android-v<version>`. Release build numbers are 10000 + the run number, so
+they are always above test builds. It stops with a clear error if a secret is missing. Make the upload key
+once, keep it (and its password) somewhere safe offline, and add it as repository secrets:
+```bash
+keytool -genkeypair -v -keystore alfa-upload.jks -alias alfa-upload -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 alfa-upload.jks   # → secret ANDROID_KEYSTORE_BASE64
+# secrets ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS (alfa-upload), ANDROID_KEY_PASSWORD (if different)
+```
+With Play App Signing, Google holds the app signing key and this is only the upload key, which Google can
+reset if it is lost. Listing text, the privacy-policy link and the Data safety answers are in
+`mobile/store/README.md`.
+
+### Getting drivers on the app
+- `/app` is the public download page: the Android download button, install steps (French and English), a QR
+  code to open it on the driver's phone, and a link to use the wallet in the browser (iPhone).
+- Companies get the link from **Employees → Driver app** in the corporate portal: QR code, a ready message to
+  copy, and a WhatsApp button.
+- `/privacy` is the privacy policy (camera, location, what is kept and who sees it), required by Google Play.
+
+### Retiring old builds
+Each app adds `ALFA-Wallet/<build>` or `ALFA-Station/<build>` to its user agent. Server settings:
+
+| Variable | Effect |
+|---|---|
+| `MIN_WALLET_BUILD`, `MIN_STATION_BUILD` | Older builds get `426 update_required` on every API call and show a full-screen "Update required" with the download button. Unset or 0: every build is allowed. Browsers are never affected. |
+| `WALLET_APK_URL`, `STATION_APK_URL` | Download links used by `/app` and the update screen. Default: the `android-test` pre-release; after the first signed release use `https://github.com/judejbPB/Prepaid-fuel/releases/latest/download/ALFA-Wallet.apk` (and `ALFA-Station.apk`). |
 
 To build locally (Android Studio or the Android SDK required):
 ```bash
@@ -231,8 +334,46 @@ cd mobile && npm ci && npx cap sync android && node scripts/flavor-configs.mjs
 cd android && ./gradlew assembleStationDebug assembleWalletDebug
 ```
 
+## Pilot rollout kit
+- **Roster import** (corporate portal, Employees → Import from Excel): one row per driver with a name and phone,
+  optional department and plate; French or English headers, first and last name in one or two columns, Haiti numbers
+  with or without 509. A preview checks every row (missing name, bad phone, duplicate in the file, phone already
+  with another company's wallet, bad plate; drivers already on the roster are left out), then the valid rows are
+  created in one go. Each new driver gets a temporary password, shown once, to download (CSV) or print. Plates are
+  saved only when an approver imports (restrictions stay with approvers). `POST /api/companies/:id/employees/import`.
+- **Pilot readiness** (distributor, Pilot readiness): each company's and station's set-up steps, worked out from the
+  live data (contract prices, approver, drivers, wallets set up, first deposit, first allocation, first fueling;
+  station location, hours, manager, attendants, terminal activated and online, first shift, first sale).
+  `GET /api/pilot/readiness`.
+- **Quick-start guides** at `/guides` (driver, attendant, station manager, company administrator), French and
+  English, one printed sheet per role, naming the buttons exactly as the screens do.
+
+## Pilot review kit
+
+What the distributor brings to the contract meeting at the end of the pilot.
+
+- **Ratings (1–5 stars plus an optional comment).** Drivers rate a fueling on their receipt. Attendants rate their shift once it is closed. Everyone signed in to a console (distributor, company, station manager) and drivers in the wallet can use **Give feedback**. A fueling or shift is rated once per person.
+- **Pilot results** (`/distributor/pilot-results`, distributor staff). Covers the pilot period, or any dates and client company you pick:
+  - fuelings completed, fuel paid from wallets, median time from request to driver approval, share approved offline;
+  - disputes per 100 fuelings and the median time to settle them;
+  - shifts checked automatically and held for a difference;
+  - wallets set up out of drivers enrolled;
+  - fuelings per week;
+  - satisfaction by group, and comments shown without names.
+
+  **Print or save as PDF** prints the page without the menu.
+- **Before and after ALFA.** Under **Pilot settings** the distributor admin enters:
+  - the pilot's name, dates and client company;
+  - the voucher programme's monthly figures: vouchers used, vouchers lost, stolen or disputed, staff hours reconciling, and minutes per fueling at the pump.
+
+  The results page sets those figures next to the pilot's, scaled to 30 days. Saving the settings is audited.
+- **Feedback inbox.** On the same page, every rating with the person's name, to read and mark as read.
+
+API: `POST /api/feedback`, `GET /api/feedback/rated`, `GET /api/feedback`, `POST /api/feedback/:id/read`, `GET|POST /api/pilot/settings`, `GET /api/pilot/results?from&to&companyId`.
+
 ## Not yet built (pilot follow-ups)
-- Hardware-backed keys (Android Keystore) with biometric unlock alongside the PIN, and a Play Store release.
+- Hardware-backed keys (Android Keystore) with biometric unlock alongside the PIN. (Signed release builds and
+  the Play listing are ready; publishing on Google Play needs the upload key and a Play Console account.)
 - Direct bank API feed (statement import is CSV upload today).
-- SMS/WhatsApp notifications, CSV roster import, report exports.
+- SMS/WhatsApp notifications, report exports.
 - Production hardening: Postgres, rate limiting, secrets management, monitoring.

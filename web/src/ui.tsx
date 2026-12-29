@@ -4,6 +4,7 @@ import { api, ApiError, cap, session, SIGNED_OUT_EVENT, type Surface } from './a
 import { t } from './i18n';
 import { LangToggle } from './i18n/LangToggle';
 import { CodeStep, TWO_STEP_ROLES, TwoStepRequired, TwoStepSettings } from './two-step';
+import { FeedbackModal } from './feedback';
 
 // ---------------------------------------------------------------- data hooks
 
@@ -113,10 +114,10 @@ export const Status = ({ s }: { s: string }) => {
   return <span className={`badge ${cls}`}>{label}</span>;
 };
 
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   return (
     <div className="modal-bg" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
+      <div className={wide ? 'modal wide' : 'modal'} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
         <div className="row between"><h2>{title}</h2><button className="ghost" onClick={onClose} aria-label={t('Close')}>✕</button></div>
         {children}
       </div>
@@ -136,7 +137,7 @@ export interface Me {
   stationId: number | null;
   employeeId: number | null;
   terminalId: number | null;
-  company: { id: number; name: string; status: string } | null;
+  company: { id: number; name: string; status: string; require_plate?: number } | null;
   station: { id: number; name: string; status: string } | null;
   /** Two-step sign-in is required for this account and not set up yet. */
   twoStepSetup?: boolean;
@@ -297,8 +298,10 @@ export function Shell({ surface, nav, children }: { surface: Surface; nav: [stri
   const logout = useLogout(surface);
   const [changing, setChanging] = useState(false);
   const [twoStep, setTwoStep] = useState(false);
+  const [feedback, setFeedback] = useState(false);
   return (
     <div className="shell">
+      {feedback && <FeedbackModal surface={surface} onClose={() => setFeedback(false)} />}
       {changing && <ChangePassword surface={surface} onClose={() => setChanging(false)} />}
       {twoStep && <TwoStepSettings surface={surface} onClose={() => setTwoStep(false)} />}
       <nav className="side">
@@ -311,6 +314,7 @@ export function Shell({ surface, nav, children }: { surface: Surface; nav: [stri
           {roleLabel(me.role)}{me.company ? ` · ${me.company.name}` : ''}{me.station ? ` · ${me.station.name}` : ''}
           <div><button className="ghost sm" style={{ color: 'var(--accent-on-dark)', paddingLeft: 0 }} onClick={() => setChanging(true)}>{t('Change my password')}</button></div>
           {TWO_STEP_ROLES.includes(me.role) && <div><button className="ghost sm" style={{ color: 'var(--accent-on-dark)', paddingLeft: 0 }} onClick={() => setTwoStep(true)}>{t('Two-step sign-in')}</button></div>}
+          <div><button className="ghost sm" style={{ color: 'var(--accent-on-dark)', paddingLeft: 0 }} onClick={() => setFeedback(true)}>{t('Give feedback')}</button></div>
           <div><button className="ghost sm" style={{ color: 'var(--accent-on-dark)', paddingLeft: 0 }} onClick={logout}>{t('Sign out')}</button></div>
           <div style={{ marginTop: 8 }}><LangToggle dark /></div>
         </div>

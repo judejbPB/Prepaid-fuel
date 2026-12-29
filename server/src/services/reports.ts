@@ -7,6 +7,7 @@ import { listBatches, listRecurring } from './allocation.js';
 import { listExceptions } from './exceptions.js';
 import { listFunding } from './funding.js';
 import { listRedemptions } from './redemption.js';
+import { describe as describeRules } from '../restrictions.js';
 
 /** Sum of credits minus debits (minor units) of accounts matching a LIKE pattern, optionally for one company's lots. */
 export function sumAccounts(ctx: Ctx, pattern: string, companyId?: number) {
@@ -110,7 +111,7 @@ function walletDevice(ctx: Ctx, employeeId: number, deviceId: string | null) {
 export function wallet(ctx: Ctx, actor: Actor) {
   requireRole(actor, ['employee']);
   const emp = ctx.db.get(
-    'SELECT e.*, c.name AS company_name, c.status AS company_status FROM employees e JOIN companies c ON c.id = e.company_id WHERE e.id = ?',
+    'SELECT e.*, c.name AS company_name, c.status AS company_status, c.require_plate FROM employees e JOIN companies c ON c.id = e.company_id WHERE e.id = ?',
     actor.employeeId,
   );
   const lots = ctx.ledger.lotBalances(acct.available(emp.id));
@@ -127,6 +128,8 @@ export function wallet(ctx: Ctx, actor: Actor) {
     gallons_ref: gallonsReference(contracts, available),
     next_expiry: lots.find((l) => l.status === 'active')?.expires_on ?? null,
     lots: lots.map((l) => ({ code: l.code, balance: l.balance, currency: l.currency, expires_on: l.expires_on, status: l.status })),
+    // The company's rules for this driver, shown on the phone and checked before it signs an approval.
+    restrictions: describeRules(ctx, emp, { require_plate: emp.require_plate }),
     history: listRedemptions(ctx, { employeeId: emp.id, limit: 30 }),
     disputes: listExceptions(ctx, actor),
   };

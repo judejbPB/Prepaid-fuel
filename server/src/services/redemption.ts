@@ -7,6 +7,7 @@ import { gallonsFor, GRADES, nowIso, toMgal, toMinor, valueOf } from '../units.j
 import {
   decodeResponse, encodeChallenge, tokenMessage, verifyOfflineProof, verifyPinProof, verifySignature,
 } from '../offline.js';
+import { enforce } from '../restrictions.js';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from({ length: 10 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
@@ -136,10 +137,15 @@ function expireStale(ctx: Ctx) {
   ctx.db.run("UPDATE redemptions SET status = 'expired' WHERE status = 'pending' AND expires_at < datetime('now')");
 }
 
+/** The settlement a completed fueling is in (prepared, approved or paid), for "reconciled" on the receipt. */
+const SETTLEMENT_STATUS = `(SELECT ss.status FROM settlement_items si JOIN station_settlements ss ON ss.id = si.settlement_id
+  WHERE si.redemption_id = r.id AND si.kind = 'sale' AND si.status = 'included' AND si.active = 1) AS settlement_status`;
+
 export function getRedemption(ctx: Ctx, id: number) {
   expireStale(ctx);
   const r = ctx.db.get(
-    `SELECT r.*, s.name AS station_name, e.name AS employee_name, c.name AS company_name, u.name AS attendant_name
+    `SELECT r.*, s.name AS station_name, e.name AS employee_name, c.name AS company_name, u.name AS attendant_name,
+            ${SETTLEMENT_STATUS}
        FROM redemptions r JOIN stations s ON s.id = r.station_id JOIN users u ON u.id = r.attendant_id
        LEFT JOIN employees e ON e.id = r.employee_id LEFT JOIN companies c ON c.id = r.company_id
       WHERE r.id = ?`,
@@ -151,7 +157,7 @@ export function getRedemption(ctx: Ctx, id: number) {
     ...rest,
     // Only an open request exposes its challenge; it is shown as the terminal QR.
     challenge: r.status === 'pending'
-      ? encodeChallenge({ c: r.code, n: challenge_nonce, s: r.station_name, p: r.pump, g: r.grade, a: r.requested_minor, q: r.requested_mgal })
+      ? encodeChallenge({ c: r.code, n: challenge_nonce, s: r.station_name, i: r.station_id, p: r.pump, g: r.grade, a: r.requested_minor, q: r.requested_mgal })
       : null,
   };
 }
@@ -306,6 +312,8 @@ export function authorizeRequest(ctx: Ctx, actor: Actor, id: number, rawToken: s
     if (priced.amount > token.m) {
       throw conflict('price_changed', 'The price changed since the phone last synced. Connect the phone once and try again.');
     }
+    // The company's rules for this driver: fuel type, station, caps, vehicle plate.
+    enforce(ctx, emp, company, { stationId: red.station_id, grade: red.grade, amountMinor: priced.amount });
     const picks = ctx.ledger.pickFifo(acct.available(emp.id), priced.amount);
     const lines: Line[] = picks.flatMap((p) => [
       { account: acct.available(emp.id), unit: p.currency, lotId: p.lotId, debit: p.amount },
@@ -319,9 +327,10 @@ export function authorizeRequest(ctx: Ctx, actor: Actor, id: number, rawToken: s
     // Single use: the conditional update guarantees only one approval wins.
     const upd = ctx.db.run(
       `UPDATE redemptions SET status = 'approved', employee_id = ?, company_id = ?, device_key_id = ?, reserve_entry_id = ?,
-              approved_at = ?, price_minor = ?, currency = ?, approved_minor = ?, approved_mgal = ?
+              approved_at = ?, price_minor = ?, currency = ?, approved_minor = ?, approved_mgal = ?, vehicle_plate = ?
         WHERE id = ? AND status = 'pending'`,
-      emp.id, emp.company_id, device.id, entryId, nowIso(), priced.price, priced.currency, priced.amount, priced.gallons, red.id,
+      emp.id, emp.company_id, device.id, entryId, nowIso(), priced.price, priced.currency, priced.amount, priced.gallons,
+      emp.vehicle_plate ?? null, red.id,
     );
     if (upd.changes !== 1) throw conflict('not_pending', 'Request already used');
     ctx.db.audit(actor.userId, 'redemption.authorize', 'redemption', red.id, { employee: emp.id, device: device.id, counter: token.t, amount: priced.amount });
@@ -415,7 +424,8 @@ export function listRedemptions(ctx: Ctx, filter: { shiftId?: number; employeeId
   if (filter.employeeId) { where.push('r.employee_id = ?'); params.push(filter.employeeId); }
   if (filter.stationId) { where.push('r.station_id = ?'); params.push(filter.stationId); }
   return ctx.db.all(
-    `SELECT r.*, s.name AS station_name, e.name AS employee_name, c.name AS company_name
+    `SELECT r.*, s.name AS station_name, e.name AS employee_name, c.name AS company_name,
+            ${SETTLEMENT_STATUS}
        FROM redemptions r JOIN stations s ON s.id = r.station_id
        LEFT JOIN employees e ON e.id = r.employee_id LEFT JOIN companies c ON c.id = r.company_id
       ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY r.id DESC LIMIT ${filter.limit ?? 100}`,

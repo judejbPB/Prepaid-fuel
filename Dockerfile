@@ -1,5 +1,8 @@
-# BOUSOL Prepaid Fuel: API + web app in one container.
-FROM node:22-slim AS build
+# BOUSOL Prepaid Fuel: API + web app in one container. Built for Intel/AMD (amd64) and ARM (arm64) servers,
+# e.g. Oracle Cloud's free Ampere machines (deploy/README.md, "Free tier").
+
+# The web app is plain files: build it once, on the build machine's own processor, for every target.
+FROM --platform=$BUILDPLATFORM node:22-slim AS web
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY server/package.json server/
@@ -7,6 +10,14 @@ COPY web/package.json web/
 RUN npm ci
 COPY . .
 RUN npm run build -w web
+
+# Packages with native parts (esbuild, used by tsx) must match the server's processor: install per target.
+FROM node:22-slim AS deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY server/package.json server/
+COPY web/package.json web/
+RUN npm ci
 
 FROM node:22-slim
 WORKDIR /app
@@ -17,10 +28,10 @@ ENV NODE_ENV=production \
     DB_PATH=/data/bousol.db \
     APP_VERSION=$APP_VERSION \
     NODE_OPTIONS=--disable-warning=ExperimentalWarning
-COPY --from=build /app/package.json /app/package-lock.json ./
-COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/server ./server
-COPY --from=build /app/web/dist ./web/dist
+COPY package.json package-lock.json ./
+COPY --from=deps /app/node_modules ./node_modules
+COPY server ./server
+COPY --from=web /app/web/dist ./web/dist
 RUN mkdir -p /data && chown node:node /data
 VOLUME ["/data"]
 EXPOSE 8787

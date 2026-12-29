@@ -28,6 +28,82 @@ so an uptime monitor can alert you.
 4. **An uptime monitor** on `https://<domain>/api/health`. UptimeRobot or Better Stack have free plans. Send
    the alerts to two people.
 
+## Free tier (internal pilot, $0)
+
+Before a contract is signed, the internal pilot (the distributor's own employees as the client company) can run
+on free services with this same kit. When the contract is signed, move to a paid server with **Moving to a paid
+server** below: the data comes along, nobody signs up again.
+
+| Part | Free option | Limits that matter |
+| --- | --- | --- |
+| Server | **Oracle Cloud Always Free**, Ampere A1 (ARM), 2 OCPU / 12 GB RAM, Ubuntu 24.04 | A card is asked for identity checks but not charged while you stay on Always Free. Never click *Upgrade to Pay As You Go*. |
+| Off-site copy | **Backblaze B2**, first 10 GB free | No card needed. Years of pilot data fit. |
+| HTTPS | Let's Encrypt, built into Caddy | — |
+| Domain | A subdomain of a domain you already own, e.g. `pilote.example.ht` | — |
+| Uptime alerts | UptimeRobot free plan | — |
+
+### 1. Oracle Cloud server
+
+1. Sign up at cloud.oracle.com. Choose **US East (Ashburn)** as the *home region*: Always Free servers only run
+   in the home region, and it can't be changed later.
+2. *Compute → Instances → Create instance*:
+   - Image: **Canonical Ubuntu 24.04**. Shape: **Ampere → VM.Standard.A1.Flex**, **2 OCPU, 12 GB** (Always Free
+     allows up to 4 OCPU / 24 GB in total). Check the *Always Free-eligible* label is shown.
+   - Networking: keep the new public subnet and **assign a public IPv4 address**.
+   - Add your SSH public key. Boot volume: the default (about 47 GB) is enough.
+   - "Out of host capacity" means Ashburn has no free ARM machines at that moment: try again later or the next day.
+3. Open the web ports. *Networking → Virtual cloud networks → (your VCN) → Security Lists → Default Security
+   List → Add Ingress Rules*: source `0.0.0.0/0`, TCP, destination ports `80,443`; and one more for UDP `443`.
+4. Oracle's Ubuntu image also has its own firewall that blocks everything but SSH. On the server:
+   ```bash
+   sudo iptables -I INPUT 6 -m state --state NEW -p tcp -m multiport --dports 80,443 -j ACCEPT
+   sudo iptables -I INPUT 6 -p udp --dport 443 -j ACCEPT
+   sudo netfilter-persistent save
+   ```
+5. Point the domain's A record at the instance's public IP.
+
+### 2. Backblaze B2 bucket
+
+1. Sign up at backblaze.com (B2 Cloud Storage). *Buckets → Create a Bucket*: a unique name, **Private**,
+   encryption **Enabled**. Note the bucket's **Endpoint**, e.g. `s3.us-east-005.backblazeb2.com`.
+2. *Application Keys → Add a New Application Key*: allow access to **this bucket only**, *Read and Write*.
+   Copy the keyID and applicationKey now: the key is shown once.
+3. In `.env`:
+   ```bash
+   LITESTREAM_BUCKET=<bucket name>
+   LITESTREAM_ENDPOINT=https://s3.us-east-005.backblazeb2.com     # your bucket's endpoint, with https://
+   LITESTREAM_REGION=us-east-005                                   # the part after "s3." in the endpoint
+   LITESTREAM_ACCESS_KEY_ID=<keyID>
+   LITESTREAM_SECRET_ACCESS_KEY=<applicationKey>
+   ```
+
+### 3. Install
+
+Follow **First installation** below as written; the image picks the ARM version by itself. Then run the
+**restore drill** once and add the UptimeRobot monitor on `https://<domain>/api/health` (alerts to two people).
+
+### What to watch on the free tier
+
+- **Idle reclaim.** Oracle may stop an Always Free server that stays nearly idle for 7 days, and emails the
+  account first. Read those emails. If it happens, create a new instance (steps 1–4), copy the same `.env`,
+  and use **Real restore** below (restore before the first `docker compose up`): the off-site copy brings everything back up to about the last second.
+  This is what the monthly restore drill rehearses.
+- **Money in the pilot.** The outside security test comes with the contract. Until then keep the pilot to the
+  distributor's own employees, one or two stations and a small fuel budget.
+
+## Moving to a paid server
+
+When the contract is signed (any provider; the image runs on Intel/AMD and ARM):
+
+1. On the free server: `docker compose stop app`, wait a few seconds so Litestream sends the last changes, then
+   `docker compose down`.
+2. On the new server: install Docker and the kit, copy **the same `.env`** (same bucket and keys), and follow
+   **Real restore** below. Restore first: don't run `docker compose up` before the restore. Then check the
+   ledger balance in the control center.
+3. Change the domain's A record to the new server. Stations and phones keep working offline while DNS updates,
+   then resync. Keep the free server off (not deleted) for a week, then delete it.
+4. Book the outside security test before other client companies join.
+
 ## First installation
 
 On the server:
@@ -41,10 +117,7 @@ git clone https://github.com/judejbPB/Prepaid-fuel.git alfa && cd alfa/deploy
 cp .env.example .env && chmod 600 .env
 nano .env        # DOMAIN, ACME_EMAIL, ADMIN_LOGIN/PASSWORD, LITESTREAM_* (and ANTHROPIC_API_KEY if wanted)
 
-# The image is private while the repository is private: sign in once with a GitHub token
-# that has read:packages (github.com → Settings → Developer settings → Personal access tokens).
-echo <token> | docker login ghcr.io -u <github-user> --password-stdin
-
+# The image is public (like the repository): no registry sign-in is needed. It runs on Intel/AMD and ARM servers.
 docker compose up -d
 docker compose ps          # app should be "healthy" within a minute
 ```
@@ -77,11 +150,17 @@ It never touches the live database.
 cd ~/alfa/deploy && ./restore-drill.sh      # ends with "Restore drill passed."
 ```
 
-**Real restore.** Use it when the server is lost or the database is damaged. Start the stack on a new server
-with the same `.env`, then:
+**Real restore.** Use it when the server is lost or the database is damaged, and to move servers. Use the
+same `.env` (same bucket and keys).
+
+**On a new server, restore before the first `docker compose up`.** Starting the stack first creates an empty
+database, Litestream copies it to the bucket as the newest version, and a restore would then bring back that
+empty database instead of your data.
 
 ```bash
-docker compose stop app litestream
+cd ~/alfa/deploy
+docker compose stop app litestream                                  # same server only; nothing to stop on a new one
+docker compose run --rm --no-deps --entrypoint true app             # new server: prepares the data volume for the app user
 docker compose run --rm --no-deps --entrypoint sh litestream -c \
   "rm -f /data/bousol.db /data/bousol.db-wal /data/bousol.db-shm && \
    litestream restore -config /etc/litestream.yml -o /data/bousol.db /data/bousol.db"

@@ -6,6 +6,14 @@ import './validation.js';
 import { DISTRIBUTOR, authenticate, changePassword, login, logout, openSession, requireRole, type Actor } from './auth.js';
 import * as twoStep from './two-step.js';
 import * as staff from './services/staff.js';
+import * as restrictions from './restrictions.js';
+import * as settlement from './services/settlement.js';
+import * as monitor from './services/monitoring.js';
+import * as offlineLimits from './services/offline-limits.js';
+import * as roster from './services/roster-import.js';
+import * as pilot from './services/pilot.js';
+import * as review from './services/pilot-review.js';
+import { parseCsv } from './services/bank.js';
 import type { Ctx } from './context.js';
 import { AppError } from './errors.js';
 import { localize, localizePayload, localizeValidation, requestLang } from './i18n.js';
@@ -46,6 +54,12 @@ const id = z.coerce.number().int().positive();
 const fewKeys = (max: number) => (o: Record<string, unknown>) => Object.keys(o).length <= max;
 const gradeMap = z.record(z.string(), z.number().nonnegative()).refine(fewKeys(10), 'Too many entries').default({});
 
+/** The Android app making the request, from the marker it adds to its user agent (null in a browser). */
+export function nativeApp(ua: string | undefined): { kind: 'wallet' | 'station'; build: number } | null {
+  const m = /\bALFA-(Wallet|Station)\/(\d{1,9})\b/.exec(ua ?? '');
+  return m ? { kind: m[1].toLowerCase() as 'wallet' | 'station', build: Number(m[2]) } : null;
+}
+
 export interface AppOptions {
   staticDir?: string;
   logger?: boolean;
@@ -84,6 +98,17 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
     return localizeLedgerPayload(localizePayload(payload, lang), lang);
   });
 
+  // The Android apps add "ALFA-Wallet/<build>" or "ALFA-Station/<build>" to their user agent. A build older than the
+  // configured minimum is turned away from every API call except the ones the update screen itself needs.
+  const UPDATE_OPEN = new Set(['/api/health', '/api/app']);
+  app.addHook('onRequest', async (req) => {
+    if (!req.url.startsWith('/api/') || UPDATE_OPEN.has(req.url.split('?')[0])) return;
+    const app = nativeApp(req.headers['user-agent']);
+    if (app && app.build < ctx.config.apps[app.kind].minBuild) {
+      throw new AppError(426, 'update_required', 'This version of the app is too old. Install the update to continue');
+    }
+  });
+
   const twoStepRequired = (role: Actor['role']) => twoStep.requiredFor(ctx, role);
   const twoStepHooks = { ticket: (userId: number, deviceId: string | null) => twoStep.issueTicket(ctx.db, userId, deviceId), required: twoStepRequired };
   const PASSWORD_ROUTES = new Set(['/api/me', '/api/auth/logout', '/api/auth/password']);
@@ -114,6 +139,9 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
     return { ...extra, ok, db };
   });
 
+  // What the update and download screens need: the oldest allowed build and the download link of each app.
+  app.get('/api/app', async (req) => ({ current: nativeApp(req.headers['user-agent']), apps: ctx.config.apps }));
+
   app.post('/api/auth/login', async (req) => {
     const input = body(z.object({ login: z.string().min(1), password: z.string().min(1) }), req);
     return login(ctx.db, {
@@ -142,7 +170,7 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
     api.get('/api/me', async (req) => {
       const a = req.actor;
       const extra = {
-        company: a.companyId ? ctx.db.get('SELECT id, name, status FROM companies WHERE id = ?', a.companyId) : null,
+        company: a.companyId ? ctx.db.get('SELECT id, name, status, require_plate FROM companies WHERE id = ?', a.companyId) : null,
         station: a.stationId ? ctx.db.get('SELECT id, name, status FROM stations WHERE id = ?', a.stationId) : null,
       };
       return { ...a, ...extra };
@@ -344,6 +372,114 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
         companyId: params(req),
         ...body(z.object({ name: z.string().min(2), dept: z.string().optional(), phone: z.string().min(8), password: z.string().min(8) }), req),
       }));
+    // Bulk roster import from a CSV (text) or Excel workbook (base64): commit false previews, true creates.
+    api.post('/api/companies/:id/employees/import', { bodyLimit: 4_000_000 }, async (req) => {
+      const b = body(z.object({
+        csv: z.string().min(5).max(2_000_000).optional(), xlsx: z.string().min(10).max(3_900_000).optional(), commit: z.boolean().default(false),
+      }).refine((v) => !!v.csv !== !!v.xlsx, 'Send either csv or xlsx'), req);
+      const sheet = b.xlsx ? readXlsx(Buffer.from(b.xlsx, 'base64')) : parseCsv(b.csv!);
+      return b.commit ? roster.runImport(ctx, req.actor, params(req), sheet) : roster.previewImport(ctx, req.actor, params(req), sheet);
+    });
+    // Pilot review: ratings from everyone, read by the distributor; the pilot's settings and results page.
+    api.post('/api/feedback', async (req) => review.submitFeedback(ctx, req.actor, body(z.object({
+      context: z.enum(['fueling', 'shift', 'general']), refId: id.optional(),
+      rating: z.number().int().min(1).max(5), comment: z.string().max(1000).optional(),
+    }), req)));
+    api.get('/api/feedback/rated', async (req) => {
+      const q = z.object({ redemptionId: id.optional(), shiftId: id.optional() }).parse(req.query);
+      return review.hasRated(ctx, req.actor, q);
+    });
+    api.get('/api/feedback', async (req) => review.listFeedback(ctx, req.actor, z.object({ status: z.enum(['new', 'read']).optional() }).parse(req.query)));
+    api.post('/api/feedback/:id/read', async (req) => review.markRead(ctx, req.actor, params(req)));
+    api.get('/api/pilot/settings', async (req) => review.getSettings(ctx, req.actor));
+    api.post('/api/pilot/settings', async (req) => {
+      const n = z.number().nonnegative().max(1e7).nullable().optional();
+      const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable();
+      return review.saveSettings(ctx, req.actor, body(z.object({
+        name: z.string().max(120).nullable(), startDate: day, endDate: day, companyId: id.nullable(),
+        baseline: z.object({ vouchersPerMonth: n, problemsPerMonth: n, reconciliationHoursPerMonth: n, minutesPerFueling: n, note: z.string().max(500).nullable().optional() }),
+      }), req));
+    });
+    api.get('/api/pilot/results', async (req) => {
+      const q = z.object({ from: z.string().optional(), to: z.string().optional(), companyId: z.union([id, z.literal('all')]).optional() }).parse(req.query);
+      return review.results(ctx, req.actor, { from: q.from, to: q.to, companyId: q.companyId === 'all' ? null : q.companyId });
+    });
+    // Pilot readiness: set-up steps per company and station, from the live data (distributor staff).
+    api.get('/api/pilot/readiness', async (req) => pilot.readiness(ctx, req.actor));
+    // Driver restrictions (company approver or distributor admin). null clears a rule.
+    api.post('/api/employees/:id/restrictions', async (req) => {
+      const cap = z.number().positive().max(1e9).nullable();
+      const b = body(z.object({
+        grades: z.array(grade).max(2).nullable(), stationIds: z.array(id).max(500).nullable(),
+        perFill: cap, daily: cap, monthly: cap, plate: z.string().max(20).nullable(),
+      }), req);
+      return restrictions.setRules(ctx, req.actor, params(req), b);
+    });
+    api.post('/api/companies/:id/require-plate', async (req) =>
+      restrictions.setRequirePlate(ctx, req.actor, params(req), body(z.object({ required: z.boolean() }), req).required));
+    // Station settlement: treasury prepares, a second person approves, treasury records the payment.
+    const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+    api.get('/api/settlements/overview', async (req) => settlement.overview(ctx, req.actor));
+    api.get('/api/settlements/preview', async (req) => {
+      const q = z.object({ stationId: id, periodEnd: day }).parse(req.query);
+      return settlement.preview(ctx, req.actor, q.stationId, q.periodEnd);
+    });
+    api.get('/api/settlements', async (req) =>
+      settlement.listSettlements(ctx, req.actor, z.object({ stationId: id.optional() }).parse(req.query)));
+    api.get('/api/settlements/:id', async (req) => settlement.getSettlement(ctx, req.actor, params(req)));
+    api.post('/api/settlements', async (req) =>
+      settlement.prepare(ctx, req.actor, body(z.object({
+        stationId: id, periodEnd: day, overrides: z.array(id).max(5000).optional(), overrideNote: z.string().max(500).optional(),
+      }), req)));
+    api.post('/api/settlements/:id/approve', async (req) => settlement.approve(ctx, req.actor, params(req)));
+    api.post('/api/settlements/:id/pay', async (req) =>
+      settlement.markPaid(ctx, req.actor, params(req), body(z.object({ reference: z.string().max(100) }), req).reference));
+    api.post('/api/settlements/:id/cancel', async (req) =>
+      settlement.cancel(ctx, req.actor, params(req), body(z.object({ reason: z.string().max(500) }), req).reason));
+    // Offline limits, set by Bandari. Raising risk needs a second person; lowering applies at once.
+    api.get('/api/offline-limits', async (req) => offlineLimits.overview(ctx, req.actor));
+    api.post('/api/offline-limits/changes', async (req) => {
+      const money = z.number().positive().max(1e9).nullable().optional();
+      const b = body(z.object({
+        stationId: id.nullable(),
+        values: z.object({
+          enabled: z.boolean().nullable().optional(), perSale: money, perDriver: money, terminal: money,
+          perDriverSales: z.number().int().positive().max(1000).nullable().optional(), packHours: z.number().int().positive().max(1000).nullable().optional(),
+        }),
+        reason: z.string().max(500),
+      }), req);
+      const v = b.values;
+      const minor = (x: number | null | undefined) => (x == null ? x : Math.round(x * 100));
+      const values: Record<string, unknown> = {};
+      if (v.enabled !== undefined) values.enabled = v.enabled;
+      if (v.perSale !== undefined) values.per_sale_minor = minor(v.perSale);
+      if (v.perDriver !== undefined) values.per_driver_minor = minor(v.perDriver);
+      if (v.terminal !== undefined) values.terminal_minor = minor(v.terminal);
+      if (v.perDriverSales !== undefined) values.per_driver_sales = v.perDriverSales;
+      if (v.packHours !== undefined) values.pack_hours = v.packHours;
+      return offlineLimits.proposeChange(ctx, req.actor, { stationId: b.stationId, values: values as any, reason: b.reason });
+    });
+    api.post('/api/offline-limits/changes/:id/decide', async (req) => {
+      const b = body(z.object({ approve: z.boolean(), note: z.string().max(500).optional() }), req);
+      return offlineLimits.decideChange(ctx, req.actor, params(req), b.approve, b.note);
+    });
+    api.post('/api/offline-limits/changes/:id/cancel', async (req) => offlineLimits.cancelChange(ctx, req.actor, params(req)));
+    // Console monitoring (distributor, read-only).
+    api.get('/api/monitor/summary', async (req) => monitor.summary(ctx, req.actor));
+    api.get('/api/monitor/transactions', async (req) => {
+      const q = z.object({
+        from: day.optional(), to: day.optional(), stationId: id.optional(), companyId: id.optional(),
+        status: z.enum(['pending', 'approved', 'completed', 'cancelled', 'expired']).optional(),
+        offline: z.enum(['true', 'false']).optional(), flagged: z.enum(['mismatch', 'attention']).optional(), q: z.string().max(60).optional(),
+      }).parse(req.query);
+      return monitor.transactions(ctx, req.actor, { ...q, offline: q.offline === undefined ? undefined : q.offline === 'true' });
+    });
+    api.get('/api/monitor/terminals', async (req) => monitor.terminals(ctx, req.actor));
+    api.get('/api/monitor/phones', async (req) => monitor.phones(ctx, req.actor, z.object({ companyId: id.optional() }).parse(req.query)));
+    api.post('/api/monitor/receipt-check', async (req) =>
+      monitor.checkReceipt(ctx, req.actor, body(z.object({
+        code: z.string().max(40), amount: z.number().nonnegative().max(1e9).optional(), gallons: z.number().nonnegative().max(1e6).optional(),
+      }), req)));
     api.post('/api/employees/:id/recover', async (req) =>
       admin.recoverEmployee(ctx, req.actor, params(req), body(z.object({
         resetPin: z.boolean().default(false), resetDevice: z.boolean().default(false), tempPassword: z.string().min(8).optional(),
@@ -390,6 +526,10 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
       return r;
     });
     api.get('/api/station/offline-pack', async (req) => stationOffline.offlinePack(ctx, req.actor));
+    api.post('/api/station/heartbeat', async (req) =>
+      stationOffline.heartbeat(ctx, req.actor, body(z.object({
+        queued: z.number().int().min(0).max(100_000), queuedMinor: z.number().int().min(0).max(1e12), oldestQueuedAt: z.string().max(40).nullable(),
+      }), req)));
     api.post('/api/station/offline-sync', async (req) => {
       const sale = z.object({
         clientId: z.string().min(8).max(64), code: z.string().min(4).max(40), nonce: z.string().min(4).max(64),

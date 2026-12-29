@@ -11,6 +11,7 @@ import {
   authorizeLocal, cancelLocal, completeLocal, createLocalRequest, isLocal, offlineStore, packUsable,
   refreshLocalRequest, syncAndRefresh, type OfflinePack,
 } from '../station-offline';
+import { RateCard } from '../feedback';
 import { Authed, BrandLogo, Empty, Kpi, PageHead, Shell, Status, useAction, useLoad, useLogout, useMe } from '../ui';
 import { ExceptionsPanel } from './shared';
 import { StationPerformance } from './station-perf';
@@ -186,7 +187,8 @@ function Terminal() {
         </div>
         {!online && (offlineReady
           ? <div className="banner mt"><span className="grow small"><b>{t('No connection: offline mode.')}</b> {t('Approvals are checked on this terminal and synced when the connection returns.')}
-              {' '}{t('{n} sale(s) waiting · limits {perEmployee} per employee, {perTerminal} per terminal · offline data from {date}', { n: queued, perEmployee: money(pack!.limits.per_employee_minor), perTerminal: money(pack!.limits.terminal_minor), date: when(pack!.generated_at) })}</span></div>
+              {' '}{t('{n} sale(s) waiting · limits {perEmployee} per employee, {perTerminal} per terminal · offline data from {date}', { n: queued, perEmployee: money(pack!.limits.per_employee_minor), perTerminal: money(pack!.limits.terminal_minor), date: when(pack!.generated_at) })}
+              {pack!.limits.per_sale_minor ? <>{' · '}{t('at most {amount} per sale, {n} sale(s) per driver', { amount: money(pack!.limits.per_sale_minor), n: pack!.limits.per_employee_sales ?? 1 })}</> : null}</span></div>
           : <div className="banner bad mt"><span className="grow small"><b>{t('No connection.')}</b> {t('This terminal has no valid offline data, so it can’t approve fuelings. Reconnect once to download it.')}</span></div>)}
         {online && queued > 0 && <div className="banner mt"><span className="grow small">{t('Syncing {n} offline sale(s)…', { n: queued })}</span></div>}
         {syncNote && <div className="banner ok mt"><span className="grow small">{syncNote}</span><button className="ghost sm" onClick={() => setSyncNote(null)} aria-label={t('Dismiss')}>✕</button></div>}
@@ -308,6 +310,7 @@ function RequestFlow({ active, setActive, mode: connection, pack, shiftId }: { a
             <h3>{t('Approved — dispense now')}</h3>
             <div className="banner ok mt"><span className="grow">{active.employee_name} · {active.company_name} {t('approved')} <b>{money(active.approved_minor, active.currency)}</b>
               {' '}{t('= {gallons} gal {grade} at {price}/gal, pump {pump}.', { gallons: gal(active.approved_mgal, 2), grade: cap(active.grade), price: money(active.price_minor, active.currency), pump: active.pump })}</span></div>
+            {active.vehicle_plate && <div className="banner mt" data-testid="plate-check">{t('Check the vehicle plate before fueling:')} <b className="mono" style={{ fontSize: 20, marginLeft: 6 }}>{active.vehicle_plate}</b></div>}
             <div className="small muted mt">{t('Pump display shows')}</div>
             <div className="seg" style={{ marginTop: 6 }}>
               <button className={dispMode === 'amount' ? 'on' : ''} onClick={() => { setDispMode('amount'); setDispensed(String(active.approved_minor / 100)); }}>{t('Amount (HTG)')}</button>
@@ -325,7 +328,7 @@ function RequestFlow({ active, setActive, mode: connection, pack, shiftId }: { a
           {step === 4 && <>
             <h3>{active.status === 'completed' ? t('Redeemed') : cap(active.status)}</h3>
             {active.status === 'completed'
-              ? <p className="mt"><b style={{ fontSize: 22 }}>{money(active.charged_minor, active.currency)}</b> · {gal(active.dispensed_mgal, 2)} gal {cap(active.grade)} · {t('pump {n}', { n: active.pump })} · {active.employee_name}</p>
+              ? <p className="mt"><b style={{ fontSize: 22 }}>{money(active.charged_minor, active.currency)}</b> · {gal(active.dispensed_mgal, 2)} gal {cap(active.grade)} · {t('pump {n}', { n: active.pump })} · {active.employee_name}{active.vehicle_plate ? ` · ${active.vehicle_plate}` : ''}</p>
               : <p className="mt muted">{t('The request was {status}. Create a new one.', { status: cap(active.status).toLowerCase() })}</p>}
             <button className="mt" onClick={() => { setActive(null); setQty(''); setField('qty'); }}>{t('New request')}</button>
           </>}
@@ -391,6 +394,7 @@ function CloseShift({ onBack, onClosed }: { onBack: () => void; onClosed: () => 
           <Kpi label={t('Pump meter variance')} value={`${gal(result.variance_mgal, 1)} gal`} sub={t('{n} gal recorded', { n: gal(sum(digital.gallons), 1) })} />
         </div>
         <p className="small muted mt">{result.status === 'held' ? t('Next: manager explanation, then distributor decision.') : t('Shift reconciled. You can sign out.')}</p>
+        <div className="mt"><RateCard surface="station" target={{ context: 'shift', shiftId: result.id }} title={t('How did ALFA work during this shift?')} /></div>
       </div>
     );
   }

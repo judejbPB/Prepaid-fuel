@@ -389,7 +389,7 @@ CREATE TABLE IF NOT EXISTS redemptions (
 
 CREATE TABLE IF NOT EXISTS exceptions (
   id INTEGER PRIMARY KEY,
-  kind TEXT NOT NULL CHECK (kind IN ('shift_variance','dispute','adjustment','offline_shortfall','offline_rejected')),
+  kind TEXT NOT NULL CHECK (kind IN ('shift_variance','dispute','adjustment','offline_shortfall','offline_rejected','offline_restriction')),
   status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','proposed','resolved','rejected')),
   ref_type TEXT NOT NULL,
   ref_id INTEGER NOT NULL,
@@ -405,6 +405,119 @@ CREATE TABLE IF NOT EXISTS exceptions (
   created_by INTEGER REFERENCES users(id),
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   resolved_at TEXT
+);
+
+-- Offline limits Bandari sets from its console: one network row ('network') and optional station rows
+-- ('station:N') whose NULL columns inherit the network value. Raising risk needs a second person
+-- (offline_limit_changes); lowering it applies at once.
+CREATE TABLE IF NOT EXISTS offline_limits (
+  scope TEXT PRIMARY KEY,
+  station_id INTEGER REFERENCES stations(id),
+  enabled INTEGER,
+  per_sale_minor INTEGER,
+  per_driver_minor INTEGER,
+  per_driver_sales INTEGER,
+  terminal_minor INTEGER,
+  pack_hours INTEGER,
+  updated_by INTEGER REFERENCES users(id),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS offline_limit_changes (
+  id INTEGER PRIMARY KEY,
+  scope TEXT NOT NULL,
+  station_id INTEGER REFERENCES stations(id),
+  before_json TEXT NOT NULL,
+  after_json TEXT NOT NULL,
+  raises_risk INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending','applied','rejected','cancelled')),
+  reason TEXT NOT NULL,
+  proposed_by INTEGER NOT NULL REFERENCES users(id),
+  proposed_at TEXT NOT NULL DEFAULT (datetime('now')),
+  decided_by INTEGER REFERENCES users(id),
+  decided_at TEXT,
+  decision_note TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_pending_limit_change ON offline_limit_changes(scope) WHERE status = 'pending';
+
+-- Station settlement: what Bandari owes each station for fuel redeemed, settled once per fueling. Separate
+-- from the ledger's "fuel sales" (stn:N:clearing), which reports read as fuel used and which settlement leaves
+-- alone. Held items (open dispute or review, shift not reconciled) wait for a later settlement.
+CREATE TABLE IF NOT EXISTS station_settlements (
+  id INTEGER PRIMARY KEY,
+  station_id INTEGER NOT NULL REFERENCES stations(id),
+  period_end TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'prepared' CHECK (status IN ('prepared','approved','paid','cancelled')),
+  currency TEXT NOT NULL DEFAULT 'HTG',
+  gross_minor INTEGER NOT NULL,
+  reversals_minor INTEGER NOT NULL DEFAULT 0,
+  net_minor INTEGER NOT NULL,
+  sales_count INTEGER NOT NULL,
+  held_count INTEGER NOT NULL DEFAULT 0,
+  held_minor INTEGER NOT NULL DEFAULT 0,
+  override_note TEXT,
+  prepared_by INTEGER NOT NULL REFERENCES users(id),
+  prepared_at TEXT NOT NULL DEFAULT (datetime('now')),
+  approved_by INTEGER REFERENCES users(id),
+  approved_at TEXT,
+  paid_by INTEGER REFERENCES users(id),
+  paid_at TEXT,
+  payment_reference TEXT,
+  cancelled_by INTEGER REFERENCES users(id),
+  cancelled_at TEXT,
+  cancel_reason TEXT
+);
+
+CREATE TABLE IF NOT EXISTS settlement_items (
+  id INTEGER PRIMARY KEY,
+  settlement_id INTEGER NOT NULL REFERENCES station_settlements(id),
+  kind TEXT NOT NULL CHECK (kind IN ('sale','reversal')),
+  redemption_id INTEGER NOT NULL REFERENCES redemptions(id),
+  -- A reversal item is a refund posted after its sale was already settled (deducted from this settlement).
+  entry_id INTEGER REFERENCES journal_entries(id),
+  amount_minor INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('included','held')),
+  hold_reason TEXT,
+  -- Included on purpose despite a hold (needs the approver's sign-off with the settlement).
+  override INTEGER NOT NULL DEFAULT 0,
+  -- 0 once the settlement is cancelled, so its items can be settled again.
+  active INTEGER NOT NULL DEFAULT 1
+);
+-- Each fueling, and each later refund, is settled at most once.
+CREATE UNIQUE INDEX IF NOT EXISTS settlement_sale_once ON settlement_items(redemption_id) WHERE kind = 'sale' AND status = 'included' AND active = 1;
+CREATE UNIQUE INDEX IF NOT EXISTS settlement_reversal_once ON settlement_items(entry_id) WHERE kind = 'reversal' AND status = 'included' AND active = 1;
+CREATE INDEX IF NOT EXISTS settlement_items_by_settlement ON settlement_items(settlement_id);
+
+-- Pilot review: short ratings from drivers (after a fueling), attendants (after a shift) and anyone (general),
+-- read by the distributor. One rating per fueling or shift per person.
+CREATE TABLE IF NOT EXISTS feedback (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  role TEXT NOT NULL,
+  context TEXT NOT NULL CHECK (context IN ('fueling','shift','general')),
+  redemption_id INTEGER REFERENCES redemptions(id),
+  shift_id INTEGER REFERENCES shifts(id),
+  company_id INTEGER REFERENCES companies(id),
+  station_id INTEGER REFERENCES stations(id),
+  rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  comment TEXT,
+  status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','read')),
+  read_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS feedback_fueling_once ON feedback(user_id, redemption_id) WHERE redemption_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS feedback_shift_once ON feedback(user_id, shift_id) WHERE shift_id IS NOT NULL;
+
+-- The pilot being reviewed (one row): its dates, the client company, and the voucher programme's figures
+-- before ALFA, entered by the distributor for the before/after comparison.
+CREATE TABLE IF NOT EXISTS pilot_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  name TEXT,
+  start_date TEXT,
+  end_date TEXT,
+  company_id INTEGER REFERENCES companies(id),
+  baseline_json TEXT,
+  updated_by INTEGER REFERENCES users(id),
+  updated_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS audit_log (
@@ -439,6 +552,20 @@ export class Db {
     this.addColumns('terminals', { activation_expires_at: 'TEXT' });
     // Two-step sign-in (two-step.ts).
     this.addColumns('users', { must_change_password: 'INTEGER NOT NULL DEFAULT 0' });
+    // Driver restrictions, set by the company: fuel types, stations, spending caps and vehicle plate. NULL means
+    // no restriction. The plate is copied onto each fueling so the record shows the vehicle at the time.
+    this.addColumns('employees', {
+      allowed_grades: 'TEXT', station_ids: 'TEXT', per_fill_cap_minor: 'INTEGER', daily_cap_minor: 'INTEGER',
+      monthly_cap_minor: 'INTEGER', vehicle_plate: 'TEXT',
+    });
+    this.addColumns('companies', { require_plate: 'INTEGER NOT NULL DEFAULT 0' });
+    this.addColumns('redemptions', { vehicle_plate: 'TEXT' });
+    // Terminal health for the console: last contact, the offline queue it reported, its offline pack.
+    this.addColumns('terminals', {
+      heartbeat_at: 'TEXT', queued_count: 'INTEGER NOT NULL DEFAULT 0', queued_oldest_at: 'TEXT', queued_minor: 'INTEGER NOT NULL DEFAULT 0',
+      pack_at: 'TEXT', pack_valid_until: 'TEXT', last_sync_at: 'TEXT', pack_limits_json: 'TEXT',
+    });
+    this.allowExceptionKind('offline_restriction');
     this.addColumns('users', { totp_secret: 'TEXT', totp_pending: 'TEXT', totp_enabled_at: 'TEXT', totp_last_step: 'INTEGER' });
     this.raw.exec(`
       CREATE TABLE IF NOT EXISTS recovery_codes (
@@ -455,6 +582,33 @@ export class Db {
         tries INTEGER NOT NULL DEFAULT 0,
         expires_at TEXT NOT NULL
       );`);
+  }
+
+  /**
+   * Databases created before a new exception kind existed have the old CHECK list. SQLite cannot change a
+   * CHECK in place, so the table is rebuilt once with the same rows (ids kept, so references still hold).
+   */
+  private allowExceptionKind(kind: string) {
+    const row = this.raw.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'exceptions'").get() as { sql: string };
+    if (row.sql.includes(`'${kind}'`)) return;
+    const created = row.sql
+      .replace(/^CREATE TABLE (IF NOT EXISTS )?"?exceptions"?/, 'CREATE TABLE exceptions_rebuilt')
+      .replace(/'offline_rejected'\)/, `'offline_rejected','${kind}')`);
+    if (!created.includes(`'${kind}'`)) throw new Error('Cannot add exception kind: unexpected table definition');
+    this.raw.exec('PRAGMA foreign_keys = OFF');
+    try {
+      this.raw.exec('BEGIN');
+      this.raw.exec(created);
+      this.raw.exec('INSERT INTO exceptions_rebuilt SELECT * FROM exceptions');
+      this.raw.exec('DROP TABLE exceptions');
+      this.raw.exec('ALTER TABLE exceptions_rebuilt RENAME TO exceptions');
+      this.raw.exec('COMMIT');
+    } catch (err) {
+      this.raw.exec('ROLLBACK');
+      throw err;
+    } finally {
+      this.raw.exec('PRAGMA foreign_keys = ON');
+    }
   }
 
   private addColumns(table: string, columns: Record<string, string>) {
