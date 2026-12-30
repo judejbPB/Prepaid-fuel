@@ -13,7 +13,7 @@ import { LangToggle } from '../i18n/LangToggle';
 import { FuelNearMe } from './station-map';
 import { haitiDay } from '../station-offline';
 import { PriceNotices } from './prices';
-import { Inbox } from './notifications';
+import { Inbox, SmsAlertsToggle } from './notifications';
 import { ruleLines, type Restrictions } from './restrictions';
 import { FeedbackModal, RateCard } from '../feedback';
 
@@ -167,6 +167,7 @@ function Balance({ w }: { w: any }) {
           ))}
         </details>
       )}
+      {w.employee.phone && <SmsAlertsToggle initial={w.employee.sms_alerts !== false} phone={w.employee.phone} />}
       <button className="ghost sm" style={{ alignSelf: 'center' }} onClick={() => setFeedback(true)}>{t('Give feedback')}</button>
       {feedback && <FeedbackModal surface="employee" onClose={() => setFeedback(false)} />}
     </div>

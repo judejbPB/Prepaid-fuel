@@ -1,7 +1,7 @@
 // Notifications. Inbox: what Bandari (or the driver's company) sent, shown at the top of every app.
 // NotificationsPage: compose and sent list, for the distributor (announcements, promotions, station closed or
 // back open) and for a client company (messages to its own drivers).
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, type Surface, when } from '../api';
 import { t } from '../i18n';
 import { Empty, Modal, PageHead, Status, useAction, useLoad, useMe } from '../ui';
@@ -94,6 +94,7 @@ export function NotificationsPage({ surface }: { surface: 'distributor' | 'corpo
               <b>{n.title}</b> <span className={`badge ${tone(n.kind)}`} style={{ marginLeft: 4 }}>{KIND_LABEL(n.kind)}</span>
               <div className="muted">{audience(n)}{n.station_name ? ` · ${n.station_name}` : ''} · {when(n.created_at)} · {n.created_by_name}
                 {n.ends_at ? ` · ${t('until {when}', { when: when(n.ends_at) })}` : ''} · {t('read by {n}', { n: n.read_count })}</div>
+              {n.sms && <SmsStatus c={n.sms} />}
               {n.body && <div style={{ whiteSpace: 'pre-wrap' }}>{n.body}</div>}
             </div>
             {current(n) ? <button className="sm secondary" disabled={busy} onClick={() => withdraw(n)}>{t('Withdraw')}</button>
@@ -149,6 +150,7 @@ export function DistributorCompose({ kind: initial, stationId: initialStation, o
   const [stationIds, setStationIds] = useState<number[]>([]);
   const [from, setFrom] = useState('');
   const [until, setUntil] = useState('');
+  const [sms, setSms] = useState(false);
   const { busy, run } = useAction();
   const stationKinds = kind === 'station_closed' || kind === 'station_open';
   const station = stations.data?.find((s) => s.id === stationId);
@@ -168,7 +170,7 @@ export function DistributorCompose({ kind: initial, stationId: initialStation, o
       kind, title, body: body || undefined, stationId: stationKinds ? stationId : null,
       toDrivers: drivers, toCompanyStaff: staff, toStations,
       companyIds: allCompanies ? null : companyIds, stationIds: toStations && !allStations ? stationIds : null,
-      startsAt: kind === 'promotion' ? iso(from) : null, endsAt: kind === 'promotion' ? iso(until) : null,
+      startsAt: kind === 'promotion' ? iso(from) : null, endsAt: kind === 'promotion' ? iso(until) : null, sms: drivers && sms,
     }), t('Notification sent'));
     if (out) onDone();
   };
@@ -211,6 +213,8 @@ export function DistributorCompose({ kind: initial, stationId: initialStation, o
           {!allStations && <Picker items={stations.data ?? []} picked={stationIds} setPicked={setStationIds} />}
         </>}
         {stationKinds && <p className="small muted">{t('Drivers whose company limits them to other stations are not told.')}</p>}
+        {drivers && <SmsOption surface="distributor" on={sms} setOn={setSms}
+          input={{ kind, title, body, stationId: stationKinds && stationId !== '' ? stationId : null, companyIds: allCompanies ? null : companyIds }} />}
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <button className="secondary" onClick={onClose}>{t('Cancel')}</button>
           <button disabled={busy || !ready} onClick={send} data-testid="nf-send">{t('Send')}</button>
@@ -228,10 +232,11 @@ function CompanyCompose({ onClose, onDone }: { onClose: () => void; onDone: () =
   const [body, setBody] = useState('');
   const [all, setAll] = useState(true);
   const [picked, setPicked] = useState<number[]>([]);
+  const [sms, setSms] = useState(false);
   const { busy, run } = useAction();
   const ready = title.trim().length >= 3 && (all || picked.length > 0);
   const send = async () => {
-    const out = await run(() => c.post('/api/notifications', { kind: 'company', title, body: body || undefined, employeeIds: all ? null : picked }), t('Message sent to drivers'));
+    const out = await run(() => c.post('/api/notifications', { kind: 'company', title, body: body || undefined, employeeIds: all ? null : picked, sms }), t('Message sent to drivers'));
     if (out) onDone();
   };
   const active = (employees.data ?? []).filter((e) => e.status !== 'inactive' && e.status !== 'removed');
@@ -242,11 +247,59 @@ function CompanyCompose({ onClose, onDone }: { onClose: () => void; onDone: () =
         <label>{t('Message (optional)')}<textarea rows={3} maxLength={1000} value={body} onChange={(e) => setBody(e.target.value)} /></label>
         <Check label={t('All our drivers')} value={all} set={setAll} />
         {!all && <Picker items={active} picked={picked} setPicked={setPicked} />}
+        <SmsOption surface="corporate" on={sms} setOn={setSms} input={{ kind: 'company', title, body, employeeIds: all ? null : picked }} />
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <button className="secondary" onClick={onClose}>{t('Cancel')}</button>
           <button disabled={busy || !ready} onClick={send} data-testid="nf-send">{t('Send')}</button>
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** "Also send by SMS" with how many drivers and messages that is, and a clear note when no SMS provider is set up. */
+function SmsOption({ surface, on, setOn, input }: { surface: 'distributor' | 'corporate'; on: boolean; setOn: (v: boolean) => void; input: any }) {
+  const [p, setP] = useState<any>(null);
+  const key = JSON.stringify(input);
+  useEffect(() => {
+    if (!on) return;
+    const timer = setTimeout(() => { api(surface).post('/api/notifications/sms-preview', input).then(setP).catch(() => setP(null)); }, 400);
+    return () => clearTimeout(timer);
+  }, [on, key]);
+  return (
+    <div className="card" style={{ padding: 12 }} data-testid="sms-option">
+      <Check label={t('Also send by SMS to the drivers')} value={on} set={setOn} testid="nf-sms" />
+      {on && p && (
+        <div className="small" style={{ marginTop: 6 }} data-testid="sms-preview">
+          <div><b>{t('{n} SMS to {d} drivers', { n: p.messages, d: p.recipients })}</b>{p.parts > 1 ? ` · ${t('{n} parts each (long message)', { n: p.parts })}` : ''}</div>
+          {(p.opted_out > 0 || p.no_phone > 0) && <div className="muted">{[p.opted_out > 0 && t('{n} turned SMS off', { n: p.opted_out }), p.no_phone > 0 && t('{n} without a usable number', { n: p.no_phone })].filter(Boolean).join(' · ')}</div>}
+          <div className="mono muted" style={{ marginTop: 4, whiteSpace: 'pre-wrap' }}>{p.text}</div>
+          {!p.live && <div className="banner small" style={{ marginTop: 6 }}>{t('No SMS provider is set up yet: the messages are recorded but not sent, and cost nothing.')}</div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SmsStatus({ c }: { c: Record<string, number> }) {
+  const parts = [
+    c.sent && t('{n} sent', { n: c.sent }), c.queued && t('{n} waiting', { n: c.queued }), c.failed && t('{n} failed', { n: c.failed }),
+    c.logged && t('{n} recorded, not sent (no SMS provider)', { n: c.logged }), c.cancelled && t('{n} cancelled', { n: c.cancelled }),
+  ].filter(Boolean);
+  return <div className="small" data-testid="sms-status"><b>SMS</b> · {parts.join(' · ')}</div>;
+}
+
+/** In the driver's wallet: turn SMS alerts to their own number on or off. */
+export function SmsAlertsToggle({ initial, phone }: { initial: boolean; phone: string }) {
+  const [on, setOn] = useState(initial);
+  const { busy, run } = useAction();
+  const change = async (v: boolean) => {
+    if (await run(() => api('employee').post('/api/me/sms-alerts', { enabled: v }), v ? t('SMS alerts turned on') : t('SMS alerts turned off'))) setOn(v);
+  };
+  return (
+    <label className="card" style={{ display: 'flex', flexDirection: 'row', gap: 10, padding: 12, alignItems: 'flex-start' }} data-testid="sms-toggle">
+      <input type="checkbox" style={{ width: 'auto', marginTop: 2, flex: 'none' }} checked={on} disabled={busy} onChange={(e) => change(e.target.checked)} />
+      <span className="small" style={{ flex: 1 }}>{t('SMS alerts to {phone}', { phone })}<span className="muted"> · {t('station closures and messages from your company or the distributor')}</span></span>
+    </label>
   );
 }

@@ -569,6 +569,26 @@ export class Db {
     // records how much of its fuel's set-aside it used.
     this.addColumns('allocation_lines', { grade: 'TEXT', mgal: 'INTEGER' });
     this.addColumns('redemptions', { earmark_minor: 'INTEGER NOT NULL DEFAULT 0', vehicle_desc: 'TEXT' });
+    // SMS to drivers (services/sms-outbox.ts): one row per message, sent by a background worker.
+    this.raw.exec(`
+      CREATE TABLE IF NOT EXISTS sms_outbox (
+        id INTEGER PRIMARY KEY,
+        notification_id INTEGER REFERENCES notifications(id),
+        employee_id INTEGER REFERENCES employees(id),
+        phone TEXT NOT NULL,
+        body TEXT NOT NULL,
+        segments INTEGER NOT NULL DEFAULT 1,
+        status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','sent','failed','logged','cancelled')),
+        provider TEXT,
+        provider_id TEXT,
+        error TEXT,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        sent_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS sms_outbox_queued ON sms_outbox (status, id);
+      CREATE INDEX IF NOT EXISTS sms_outbox_notification ON sms_outbox (notification_id);`);
+    this.addColumns('employees', { sms_opt_out: 'INTEGER NOT NULL DEFAULT 0' });
     // Terminal alerts: a terminal silent during an open shift (services/terminal-alerts.ts).
     this.raw.exec(`
       CREATE TABLE IF NOT EXISTS terminal_alerts (

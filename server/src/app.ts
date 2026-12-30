@@ -13,6 +13,7 @@ import * as offlineLimits from './services/offline-limits.js';
 import * as prices from './services/price-changes.js';
 import * as corrections from './services/fuel-corrections.js';
 import * as notify from './services/notifications.js';
+import * as smsOutbox from './services/sms-outbox.js';
 import * as termAlerts from './services/terminal-alerts.js';
 import * as roster from './services/roster-import.js';
 import * as pilot from './services/pilot.js';
@@ -175,6 +176,13 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
     api.addHook('preHandler', async (req) => { try { prices.applyDue(ctx); } catch (err) { req.log.error(err, 'price change apply failed'); } });
     // Terminal alerts are checked at most once a minute (also on serverless hosts, where no timer runs).
     api.addHook('preHandler', async (req) => { try { termAlerts.checkTerminals(ctx); } catch (err) { req.log.error(err, 'terminal alert check failed'); } });
+    // Queued SMS (e.g. a promotion that has just started) also leave on requests, for serverless hosts.
+    let smsKick = 0;
+    api.addHook('preHandler', async (req) => {
+      if (Date.now() - smsKick < 60_000) return;
+      smsKick = Date.now();
+      void smsOutbox.flush(ctx).catch((err) => req.log.error(err, 'sms flush failed'));
+    });
 
     api.get('/api/me', async (req) => {
       const a = req.actor;
@@ -490,9 +498,18 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
         toDrivers: z.boolean().optional(), toCompanyStaff: z.boolean().optional(), toStations: z.boolean().optional(),
         companyIds: ids, stationIds: ids, employeeIds: ids,
         startsAt: z.string().datetime({ offset: true }).nullable().optional(), endsAt: z.string().datetime({ offset: true }).nullable().optional(),
+        sms: z.boolean().optional(),
       }), req);
-      return notify.send(ctx, req.actor, { ...b, startsAt: sqlTime(b.startsAt), endsAt: sqlTime(b.endsAt) });
+      const out = notify.send(ctx, req.actor, { ...b, startsAt: sqlTime(b.startsAt), endsAt: sqlTime(b.endsAt) });
+      // SMS leave in the background (the worker also runs every minute).
+      if (b.sms) void smsOutbox.flush(ctx).catch((err) => req.log.error(err, 'sms flush failed'));
+      return out;
     });
+    api.post('/api/notifications/sms-preview', async (req) => notify.previewSms(ctx, req.actor, body(z.object({
+      kind: z.enum(notify.KINDS), title: z.string().max(120), body: z.string().max(1000).optional(),
+      stationId: z.number().int().positive().nullable().optional(), companyIds: ids, employeeIds: ids,
+    }), req)));
+    api.post('/api/me/sms-alerts', async (req) => smsOutbox.setSmsAlerts(ctx, req.actor, body(z.object({ enabled: z.boolean() }), req).enabled));
     api.post('/api/notifications/:id/withdraw', async (req) => notify.withdraw(ctx, req.actor, params(req)));
     // Station fuel corrections: the vehicle could not take all the fuel. Asked by the attendant, authorized by the
     // station manager (on the terminal with their login and password, or from the manager view).

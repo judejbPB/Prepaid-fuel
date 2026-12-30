@@ -8,6 +8,7 @@ import { COMPANY, DISTRIBUTOR, requireRole, type Actor } from '../auth.js';
 import type { Ctx } from '../context.js';
 import { badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { nowIso } from '../units.js';
+import * as sms from './sms-outbox.js';
 
 export const KINDS = ['announcement', 'promotion', 'station_closed', 'station_open', 'company'] as const;
 export type Kind = (typeof KINDS)[number];
@@ -25,6 +26,8 @@ export interface SendInput {
   employeeIds?: number[] | null;
   startsAt?: string | null;
   endsAt?: string | null;
+  /** Also send it to the drivers by SMS. */
+  sms?: boolean;
 }
 
 const list = (v: string | null): number[] | null => (v ? JSON.parse(v) : null);
@@ -39,13 +42,26 @@ function row(ctx: Ctx, id: number) {
        LEFT JOIN users u ON u.id = n.created_by WHERE n.id = ?`, id,
   );
   if (!n) throw notFound('Notification');
-  return shape(n);
+  return { ...shape(n), sms: sms.countsFor(ctx, id) };
 }
 
 const shape = (n: any) => ({
   ...n, to_drivers: !!n.to_drivers, to_company_staff: !!n.to_company_staff, to_stations: !!n.to_stations,
   company_ids: list(n.company_ids), station_ids: list(n.station_ids), employee_ids: list(n.employee_ids),
 });
+
+const companyName = (ctx: Ctx, id: number | null) => (id ? ctx.db.get('SELECT name FROM companies WHERE id = ?', id)?.name ?? null : null);
+
+/** Before sending: how many drivers the SMS would reach and how many messages that is. */
+export function previewSms(ctx: Ctx, actor: Actor, input: Pick<SendInput, 'kind' | 'title' | 'body' | 'stationId' | 'companyIds' | 'employeeIds'>) {
+  const fromDistributor = DISTRIBUTOR.includes(actor.role);
+  if (!fromDistributor && !COMPANY.includes(actor.role)) throw forbidden();
+  const station = input.kind === 'station_closed' || input.kind === 'station_open';
+  return sms.preview(ctx, fromDistributor
+    ? { sender: 'distributor', companyIds: input.companyIds?.length ? input.companyIds : null, employeeIds: null, stationId: station ? input.stationId ?? null : null }
+    : { sender: 'company', companyName: companyName(ctx, actor.companyId), companyIds: [actor.companyId!], employeeIds: input.employeeIds?.length ? input.employeeIds : null, stationId: null },
+  input.title.trim() || '…', input.body?.trim() || null);
+}
 
 export function send(ctx: Ctx, actor: Actor, input: SendInput) {
   const fromDistributor = DISTRIBUTOR.includes(actor.role);
@@ -114,7 +130,12 @@ export function send(ctx: Ctx, actor: Actor, input: SendInput) {
             AND (ends_at IS NULL OR ends_at > datetime('now'))`, stationId,
       );
     }
-    ctx.db.audit(actor.userId, 'notification.send', 'notification', id, { kind: input.kind, stationId, companyIds, employeeIds: employeeIds?.length ?? null });
+    let smsCount: number | null = null;
+    if (input.sms) {
+      if (!toDrivers) throw badRequest('sms_drivers_only', 'SMS goes to drivers: choose drivers to send it by SMS');
+      smsCount = sms.queue(ctx, id, { sender: fromDistributor ? 'distributor' : 'company', companyName: companyName(ctx, companyId), companyIds, employeeIds, stationId }, title, body);
+    }
+    ctx.db.audit(actor.userId, 'notification.send', 'notification', id, { kind: input.kind, stationId, companyIds, employeeIds: employeeIds?.length ?? null, sms: smsCount });
     return row(ctx, id);
   });
 }
@@ -124,6 +145,7 @@ export function withdraw(ctx: Ctx, actor: Actor, id: number) {
   if (DISTRIBUTOR.includes(actor.role) ? n.sender !== 'distributor' : !(COMPANY.includes(actor.role) && n.company_id === actor.companyId)) throw notFound('Notification');
   if (n.status !== 'active') throw conflict('bad_state', 'Already withdrawn');
   ctx.db.run("UPDATE notifications SET status = 'withdrawn', withdrawn_at = datetime('now') WHERE id = ?", id);
+  sms.cancelQueued(ctx, id);
   ctx.db.audit(actor.userId, 'notification.withdraw', 'notification', id, {});
   return row(ctx, id);
 }

@@ -335,6 +335,7 @@ const EXACT: Record<string, string> = {
   'Only completed fuelings can be disputed': 'Seuls les pleins terminés peuvent être contestés',
   'A dispute is already open for this fueling': 'Une contestation est déjà ouverte pour ce plein',
   'Variance can only be explained and accepted': 'Un écart ne peut être que justifié puis accepté',
+  'SMS goes to drivers: choose drivers to send it by SMS': 'Les SMS vont aux chauffeurs : choisissez les chauffeurs pour l’envoyer par SMS',
   'Unknown kind of notification': 'Type de notification inconnu',
   'This kind of notification cannot be sent from this account': 'Ce type de notification ne peut pas être envoyé depuis ce compte',
   'Give the notification a title': 'Donnez un titre à la notification',

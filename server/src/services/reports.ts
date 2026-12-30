@@ -119,7 +119,7 @@ export function wallet(ctx: Ctx, actor: Actor) {
   const available = lots.filter((l) => l.status === 'active').reduce((s, l) => s + l.balance, 0);
   const contracts = contractsOf(ctx, emp.company_id);
   return {
-    employee: { id: emp.id, name: emp.name, status: emp.status, company_name: emp.company_name, company_status: emp.company_status },
+    employee: { id: emp.id, name: emp.name, status: emp.status, company_name: emp.company_name, company_status: emp.company_status, phone: emp.phone, sms_alerts: !emp.sms_opt_out },
     device: walletDevice(ctx, emp.id, actor.deviceId),
     synced_at: new Date().toISOString(),
     currency: lots[0]?.currency ?? contracts[0]?.currency ?? 'HTG',
