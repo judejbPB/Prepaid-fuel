@@ -34,7 +34,7 @@ const STATUS: Record<string, [string, string]> = {
   unmatched: ['non rapproché', 'non rapprochée'],
   ignored: ['ignoré', 'ignorée'],
   active: ['actif', 'active'],
-  frozen: ['gelé', 'gelée'],
+  frozen: ['bloqué', 'bloquée'],
   inactive: ['inactif', 'inactive'],
   disabled: ['désactivé', 'désactivée'],
   retired: ['retiré', 'retirée'],
@@ -75,9 +75,9 @@ const ROLE: Record<string, string> = {
 const NOUN: Record<string, string> = {
   Refund: 'Remboursement',
   Lot: 'Lot',
-  'Allocation batch': 'Lot d’allocation',
-  'Allocation line': 'Ligne d’allocation',
-  'Recurring allocation': 'Allocation récurrente',
+  'Allocation batch': 'Liste de dotations',
+  'Allocation line': 'Ligne de dotation',
+  'Recurring allocation': 'Dotation récurrente',
   'Activation code': 'Code d’activation',
   Employee: 'Employé',
   'Bank line': 'Ligne bancaire',
@@ -85,7 +85,7 @@ const NOUN: Record<string, string> = {
   Alert: 'Alerte',
   Redemption: 'Transaction carburant',
   Fueling: 'Plein',
-  Shift: 'Quart',
+  Shift: 'Poste',
   Feedback: 'Avis',
   Exception: 'Exception',
   Company: 'Entreprise',
@@ -103,7 +103,7 @@ const NOUN: Record<string, string> = {
 /** Subjects of "<X> is <status>" messages: [French subject with article, gender]. */
 const SUBJECT: Record<string, [string, Gender]> = {
   Refund: ['Le remboursement', 'm'],
-  Batch: ['Le lot d’allocation', 'm'],
+  Batch: ['La liste de dotations', 'f'],
   Funding: ['Le financement', 'm'],
   'Bank line': ['La ligne bancaire', 'f'],
   Request: ['La demande', 'f'],
@@ -132,7 +132,7 @@ const EXACT: Record<string, string> = {
   'Invalid login or password': 'Identifiant ou mot de passe invalide',
   'This device is not a registered terminal. Activate it with your station’s code, then sign in.':
     'Cet appareil n’est pas un terminal enregistré. Activez-le avec le code d’activation de votre station, puis connectez-vous.',
-  'This terminal is frozen': 'Ce terminal est gelé',
+  'This terminal is frozen': 'Ce terminal est bloqué',
   'No employee profile': 'Aucun profil employé associé à ce compte',
   'Device id required': 'Identifiant de l’appareil requis',
   'This account is bound to another phone. Ask your company admin for recovery.':
@@ -161,13 +161,13 @@ const EXACT: Record<string, string> = {
   // allocation.ts
   'Add at least one employee': 'Ajoutez au moins un employé',
   'Amounts must be positive': 'Les montants doivent être positifs',
-  'Company is frozen': 'L’entreprise est gelée',
+  'Company is frozen': 'L’entreprise est bloquée',
   'No lines are ready to post': 'Aucune ligne n’est prête à être comptabilisée',
   'Maker-checker: the preparer cannot approve their own batch':
-    'Double validation : vous ne pouvez pas approuver un lot d’allocation que vous avez préparé.',
+    'Double validation : vous ne pouvez pas approuver une liste de dotations que vous avez préparée.',
   'Line is not held': 'Cette ligne n’est pas retenue pour vérification',
   'Only a posted (approved) batch can become recurring':
-    'Seul un lot d’allocation comptabilisé peut être rendu récurrent',
+    'Seule une liste de dotations comptabilisée peut être rendue récurrente',
   'Day of month must be 1–28': 'Le jour du mois doit être compris entre 1 et 28',
 
   // admin.ts
@@ -182,7 +182,7 @@ const EXACT: Record<string, string> = {
   'Enroll from the phone this wallet is bound to': 'Effectuez l’inscription depuis le téléphone associé à ce portefeuille',
   'A phone is already enrolled. Ask your company admin for assisted recovery.':
     'Un téléphone est déjà associé à ce compte. Demandez une récupération assistée à l’administrateur de votre entreprise.',
-  'Cannot freeze that': 'Cet élément ne peut pas être gelé',
+  'Cannot freeze that': 'Cet élément ne peut pas être bloqué',
 
   // bank.ts
   'Statement needs a header row and at least one line': 'Le relevé doit contenir une ligne d’en-tête et au moins une ligne d’opération',
@@ -239,8 +239,8 @@ const EXACT: Record<string, string> = {
   'Choose a rating from 1 to 5': 'Choisissez une note de 1 à 5',
   'Only the driver rates a fueling': 'Seul le chauffeur note un plein',
   'Rate a fueling once it is completed': 'Notez un plein une fois qu’il est terminé',
-  'Only station staff rate a shift': 'Seul le personnel de la station note un quart',
-  'Rate a shift once it is closed': 'Notez un quart une fois qu’il est clôturé',
+  'Only station staff rate a shift': 'Seul le personnel de la station note un poste',
+  'Rate a shift once it is closed': 'Notez un poste une fois qu’il est clôturé',
   'Unknown feedback type': 'Type d’avis inconnu',
   'You already rated this': 'Vous avez déjà donné votre avis',
   'The end date is before the start date': 'La date de fin est avant la date de début',
@@ -285,29 +285,29 @@ const EXACT: Record<string, string> = {
 
   // redemption.ts
   'Attendant must be signed in on a station terminal': 'Le pompiste doit être connecté sur un terminal de station',
-  'Terminal is frozen': 'Le terminal est gelé',
-  'Station is frozen': 'La station est gelée',
-  'Another attendant has an open shift on this terminal': 'Un autre pompiste a déjà un quart ouvert sur ce terminal',
-  'No open shift on this terminal': 'Aucun quart ouvert sur ce terminal',
-  'Only the shift attendant can close it': 'Seul le pompiste de ce quart peut le clôturer',
+  'Terminal is frozen': 'Le terminal est bloqué',
+  'Station is frozen': 'La station est bloquée',
+  'Another attendant has an open shift on this terminal': 'Un autre pompiste a déjà un poste ouvert sur ce terminal',
+  'No open shift on this terminal': 'Aucun poste ouvert sur ce terminal',
+  'Only the shift attendant can close it': 'Seul le pompiste de ce poste peut le clôturer',
   'Complete or cancel open redemption requests before closing':
-    'Terminez ou annulez les demandes en cours avant de clôturer le quart',
+    'Terminez ou annulez les demandes en cours avant de clôturer le poste',
   'Request belongs to another terminal': 'Cette demande appartient à un autre terminal',
   'Give either gallons or an amount': 'Indiquez soit un nombre de gallons, soit un montant',
   'Quantity must be positive': 'La quantité doit être positive',
   'Pump number required': 'Numéro de pompe requis',
-  'Open your shift first': 'Ouvrez d’abord votre quart',
-  'Wallet locked after too many wrong PINs': 'Portefeuille bloqué après trop de codes PIN incorrects',
+  'Open your shift first': 'Ouvrez d’abord votre poste',
+  'Wallet locked after too many wrong PINs': 'Portefeuille verrouillé après trop de codes PIN incorrects',
   'This approval was made for a different request': 'Cette approbation concerne une autre demande',
   'Approval code is too old. Ask the employee to scan the QR again.':
     'Le code d’approbation est trop ancien. Demandez à l’employé de scanner à nouveau le code QR.',
   'Approval code is not from this employee’s registered phone':
     'Le code d’approbation ne provient pas du téléphone enregistré de cet employé',
   'This approval code was already used': 'Ce code d’approbation a déjà été utilisé',
-  'This fuel wallet is frozen': 'Ce portefeuille carburant est gelé',
-  'This company’s program is frozen': 'Le programme de cette entreprise est gelé',
+  'This fuel wallet is frozen': 'Ce portefeuille carburant est bloqué',
+  'This company’s program is frozen': 'Le programme de cette entreprise est bloqué',
   'Wallet locked after too many wrong PINs. The company admin must do assisted recovery.':
-    'Portefeuille bloqué après trop de codes PIN incorrects. L’administrateur de l’entreprise doit effectuer une récupération assistée.',
+    'Portefeuille verrouillé après trop de codes PIN incorrects. L’administrateur de l’entreprise doit effectuer une récupération assistée.',
   'Station is not accepting redemptions': 'La station n’accepte pas de transactions pour le moment',
   'The price changed since the phone last synced. Connect the phone once and try again.':
     'Le prix a changé depuis la dernière synchronisation du téléphone. Connectez le téléphone à Internet, puis réessayez.',
@@ -318,12 +318,12 @@ const EXACT: Record<string, string> = {
   // station-offline.ts
   'Offline mode is only available on a registered station terminal':
     'Le mode hors ligne n’est disponible que sur un terminal de station enregistré',
-  'This terminal or station is frozen': 'Ce terminal ou cette station est gelé(e)',
+  'This terminal or station is frozen': 'Ce terminal ou cette station est bloqué(e)',
   'Invalid timestamp in offline sale': 'Horodatage invalide pour une vente hors ligne',
 
   // exceptions.ts
-  'Only completed fuelings can be disputed': 'Seuls les ravitaillements terminés peuvent être contestés',
-  'A dispute is already open for this fueling': 'Une contestation est déjà ouverte pour ce ravitaillement',
+  'Only completed fuelings can be disputed': 'Seuls les pleins terminés peuvent être contestés',
+  'A dispute is already open for this fueling': 'Une contestation est déjà ouverte pour ce plein',
   'Variance can only be explained and accepted': 'Un écart ne peut être que justifié puis accepté',
   'Reversal must be within the amount charged': 'Le montant contre-passé ne peut pas dépasser le montant débité',
   'Disputes are reversed or rejected': 'Une contestation se règle par une contre-passation ou un rejet',
@@ -361,9 +361,9 @@ const EXACT: Record<string, string> = {
   // settlement.ts
   'Invalid date': 'Date invalide',
   'A settlement cannot end in the future': 'Un règlement ne peut pas se terminer dans le futur',
-  'Explain why held fuelings are included': 'Expliquez pourquoi des ravitaillements retenus sont inclus',
+  'Explain why held fuelings are included': 'Expliquez pourquoi des pleins retenus sont inclus',
   'This station already has a settlement waiting for approval': 'Cette station a déjà un règlement en attente d’approbation',
-  'Only held fuelings can be included as an override': 'Seuls les ravitaillements retenus peuvent être inclus par dérogation',
+  'Only held fuelings can be included as an override': 'Seuls les pleins retenus peuvent être inclus par dérogation',
   'Nothing to settle for this station and date': 'Rien à régler pour cette station à cette date',
   'Maker-checker: the person who prepared a settlement cannot approve it':
     'Double validation : la personne qui a préparé un règlement ne peut pas l’approuver.',
@@ -412,7 +412,7 @@ const RULES: Rule[] = [
 
   // allocation.ts
   [/^Employee (.+) not in company$/, (id) => `L’employé ${id} n’appartient pas à cette entreprise`],
-  [/^(.+) appears twice in the batch$/, (name) => `${name} figure deux fois dans le lot d’allocation`],
+  [/^(.+) appears twice in the batch$/, (name) => `${name} figure deux fois dans la liste de dotations`],
 
   // ledger.ts
   [/^Invalid journal line on (.+)$/, (a) => `Ligne d’écriture invalide sur le compte ${a}`],
@@ -500,7 +500,7 @@ export function localizeValidation(message: string, lang: Lang): string {
 /** Offline-sync rejection reasons (station-offline.ts), as stored and returned to the terminal. */
 const OFFLINE_REASON: Record<string, string> = {
   'invalid sale data': 'données de vente invalides',
-  'unknown shift for this terminal': 'quart inconnu pour ce terminal',
+  'unknown shift for this terminal': 'poste inconnu pour ce terminal',
   'unreadable approval code': 'code d’approbation illisible',
   'approval code does not match the sale': 'le code d’approbation ne correspond pas à la vente',
   'amount exceeds what the employee approved': 'le montant dépasse ce que l’employé a approuvé',
@@ -525,7 +525,7 @@ const SUMMARY_RULES: Rule[] = [
   [/^(.+): offline sale to (.+) not covered by (\S+ \S+)$/,
     (st, name, amt) => `${st} : vente hors ligne à ${name}, solde insuffisant de ${amt}`],
   [/^(.+) shift close: (.+) variance awaiting explanation$/,
-    (st, parts) => `${st}, fermeture de quart : écart de ${parts} en attente d’explication`],
+    (st, parts) => `${st}, fermeture de poste : écart de ${parts} en attente d’explication`],
   [/^Dispute on (\S+ \S+) \((\S+) gal (\w+)\) at (.+) pump (\d+)$/,
     (amt, gal, g, st, pump) => `Contestation sur ${amt} (${gal} gal de ${gradeName(g)}) à ${st}, pompe ${pump}`],
   [/^(.+): offline sale to (.+) outside the driver's restrictions \((\w+)\)$/,

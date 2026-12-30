@@ -37,7 +37,7 @@ export const fr: Record<string, string> = {
   'Fuel used to date': 'Carburant utilisé à ce jour',
   'Operations health': 'Santé des opérations',
   'Disputes raised': 'Contestations ouvertes',
-  'Shifts with differences': 'Quarts avec écarts',
+  'Shifts with differences': 'Postes avec écarts',
   'Fuel alerts to review': 'Alertes carburant à examiner',
   'Offline sales': 'Ventes hors ligne',
   'Unmatched bank lines': 'Lignes bancaires non rapprochées',

@@ -15,7 +15,7 @@ export const fr: Record<string, string> = {
   // Statuses (companies, stations, terminals, users, employees, devices, fundings, bank lines, refunds,
   // lots, batches, batch lines, schedules, shifts, redemptions, exceptions)
   'Active': 'Actif',
-  'Frozen': 'Gelé',
+  'Frozen': 'Bloqué',
   'Retired': 'Retiré',
   'Disabled': 'Désactivé',
   'Inactive': 'Inactif',
@@ -50,7 +50,7 @@ export const fr: Record<string, string> = {
   'Waiting for employee': 'En attente de l’employé',
   'Redeemed': 'Servi',
   // Exception kinds
-  'Shift variance': 'Écart de quart',
+  'Shift variance': 'Écart de caisse',
   'Dispute': 'Contestation',
   'Adjustment': 'Ajustement',
   'Offline shortfall': 'Solde insuffisant (hors ligne)',
@@ -61,7 +61,7 @@ export const fr: Record<string, string> = {
   'Reverse': 'Annuler et rembourser',
   'Reject dispute': 'Rejeter la contestation',
   // Ledger entry kinds
-  'Employee allocation': 'Allocation employé',
+  'Employee allocation': 'Dotation employé',
   'Expiration': 'Expiration',
   'Fuel confirmed': 'Plein confirmé',
   'Funding activated': 'Financement activé',
@@ -91,7 +91,7 @@ export const fr: Record<string, string> = {
   'Station': 'Station',
   'Terminal': 'Terminal',
   'Lot': 'Lot',
-  'Batch': 'Lot d’allocation',
+  'Batch': 'Liste de dotations',
   'Refund': 'Remboursement',
   'User': 'Utilisateur',
 
@@ -133,10 +133,10 @@ export const fr: Record<string, string> = {
   'Redeem': 'Faire le plein',
   'Employee confirms amount, fuel and station by QR with PIN. Diesel or gasoline.': 'L’employé confirme le montant, le carburant et la station en scannant le QR et en saisissant son code PIN. Diesel ou gazoline.',
   'Reconcile': 'Rapprocher',
-  'Station closes its shift; redemptions are checked against pumps, POS and ledger.': 'La station clôture son quart ; les ventes du programme sont comparées aux compteurs des pompes, à la caisse et au grand livre.',
-  'Verify deposits, activate lots, freeze, approve reversals, read the ledger.': 'Vérifier les dépôts, activer les lots, geler des comptes, approuver les contre-passations, consulter le grand livre.',
+  'Station closes its shift; redemptions are checked against pumps, POS and ledger.': 'La station clôture son poste ; les ventes du programme sont comparées aux compteurs des pompes, à la caisse et au grand livre.',
+  'Verify deposits, activate lots, freeze, approve reversals, read the ledger.': 'Vérifier les dépôts, activer les lots, bloquer des comptes, approuver les contre-passations, consulter le grand livre.',
   'Fund the account, manage the roster, allocate HTG with maker-checker.': 'Approvisionner le compte, gérer les employés, allouer des HTG avec double validation.',
-  'One registered terminal per station: shifts, QR requests, dispense, shift close.': 'Un terminal enregistré par station : quarts, demandes par QR, service, clôture de quart.',
+  'One registered terminal per station: shifts, QR requests, dispense, shift close.': 'Un terminal enregistré par station : postes, demandes par QR, service, clôture de poste.',
   'Activate with {code} · {logins}': 'Activer avec {code} · {logins}',
   'Employee app': 'Application employé',
   'See your HTG balance, scan the station QR, approve with your PIN, get a receipt.': 'Consultez votre solde en HTG, scannez le QR de la station, approuvez avec votre code PIN, recevez un reçu.',
@@ -169,7 +169,7 @@ export const fr: Record<string, string> = {
   'AI summary': 'Résumé IA',
   'Analyse with AI': 'Analyser avec l’IA',
   'AI reads the fueling, its shift and earlier disputes, then drafts a reply in French and Kreyòl. It decides nothing: a refund or rejection still goes through Propose resolution and a second approver.':
-    'L’IA lit le plein, son quart et les contestations précédentes, puis rédige une réponse en français et en kreyòl. Elle ne décide rien : un remboursement ou un rejet passe toujours par « Proposer une solution » et un second approbateur.',
+    'L’IA lit le plein, son poste et les contestations précédentes, puis rédige une réponse en français et en kreyòl. Elle ne décide rien : un remboursement ou un rejet passe toujours par « Proposer une solution » et un second approbateur.',
   'To check': 'À vérifier',
   'Suggests a refund of {amount}': 'Suggère un remboursement de {amount}',
   'Suggests a refund': 'Suggère un remboursement',

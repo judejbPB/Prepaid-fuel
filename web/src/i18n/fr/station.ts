@@ -18,11 +18,11 @@ export const fr: Record<string, string> = {
   'Terminal {label}': 'Terminal {label}',
   'Online': 'En ligne',
   'Offline mode': 'Mode hors ligne',
-  'Shift open · {name}': 'Quart ouvert · {name}',
-  'Open shift': 'Ouvrir le quart',
-  'Shift opened': 'Quart ouvert',
+  'Shift open · {name}': 'Poste ouvert · {name}',
+  'Open shift': 'Ouvrir mon poste',
+  'Shift opened': 'Poste ouvert',
   'Sync offline sales first': 'Synchronisez d’abord les ventes hors ligne',
-  'Close shift': 'Clôturer le quart',
+  'Close shift': 'Clôturer le poste',
   'Sign out': 'Se déconnecter',
   'No connection: offline mode.': 'Pas de connexion : mode hors ligne.',
   'Approvals are checked on this terminal and synced when the connection returns.':
@@ -38,15 +38,15 @@ export const fr: Record<string, string> = {
   '{amount} not covered': 'montant non couvert : {amount}',
   'Dismiss': 'Fermer',
   'Open your named shift to start taking redemption requests.':
-    'Ouvrez votre quart (à votre nom) pour commencer à recevoir des demandes.',
+    'Ouvrez votre poste (à votre nom) pour commencer à recevoir des demandes.',
   'Open your named shift to start taking redemption requests (needs a connection).':
-    'Ouvrez votre quart (à votre nom) pour commencer à recevoir des demandes (connexion requise).',
-  'This shift': 'Ce quart',
+    'Ouvrez votre poste (à votre nom) pour commencer à recevoir des demandes (connexion requise).',
+  'This shift': 'Ce poste',
   'Pump {n}': 'Pompe {n}',
   'pump {n}': 'pompe {n}',
   'Offline · not synced': 'Hors ligne · non synchronisé',
   'Offline': 'Hors ligne',
-  'No requests yet this shift.': 'Aucune demande pendant ce quart.',
+  'No requests yet this shift.': 'Aucune demande pendant ce poste.',
 
   // Request flow
   'Approved by employee': 'Approuvée par l’employé',
@@ -96,17 +96,17 @@ export const fr: Record<string, string> = {
   '4 Confirm': '4 Confirmation',
 
   // Shift close
-  'Shift close': 'Clôture du quart',
+  'Shift close': 'Clôture du poste',
   'Charged to wallets': 'Débité des portefeuilles',
   'POS program sales': 'Ventes du programme (caisse)',
   'Amount variance': 'Écart de montant',
   'Pump meter variance': 'Écart au compteur',
   '{n} gal recorded': '{n} gal enregistrés',
   'Next: manager explanation, then distributor decision.': 'Étape suivante : explication du gérant, puis décision du distributeur.',
-  'Shift reconciled. You can sign out.': 'Quart rapproché. Vous pouvez vous déconnecter.',
+  'Shift reconciled. You can sign out.': 'Poste rapproché. Vous pouvez vous déconnecter.',
   'Back': 'Retour',
   'Enter this shift’s program totals: POS sales in HTG, and the pump meter gallons. They are compared with what was charged to employee wallets.':
-    'Saisissez les totaux du programme pour ce quart : ventes en caisse (HTG) et gallons au compteur des pompes. Ils sont comparés aux montants débités des portefeuilles des employés.',
+    'Saisissez les totaux du programme pour ce poste : ventes en caisse (HTG) et gallons au compteur des pompes. Ils sont comparés aux montants débités des portefeuilles des employés.',
   '{grade} · POS sales': '{grade} · ventes en caisse',
   '{grade} · pump meter': '{grade} · compteur de la pompe',
 
@@ -118,7 +118,7 @@ export const fr: Record<string, string> = {
   'device activated': 'appareil activé',
   'awaiting activation': 'en attente d’activation',
   'No terminal registered.': 'Aucun terminal enregistré.',
-  'Recent shifts': 'Quarts récents',
+  'Recent shifts': 'Postes récents',
   '{amount} · {gallons} gal var.': '{amount} · écart {gallons} gal',
   'Recent redemptions': 'Pleins récents',
   'When': 'Date',
@@ -137,7 +137,7 @@ export const fr: Record<string, string> = {
   'Approval code is too old. Ask the employee to scan the QR again.': 'Le code d’approbation a expiré. Demandez à l’employé de scanner à nouveau le QR.',
   'This phone is not in the offline pack (new or recovered wallet). It can be used once the terminal is online.':
     'Ce téléphone ne figure pas dans les données hors ligne (portefeuille nouveau ou récupéré). Il pourra être utilisé dès que le terminal sera en ligne.',
-  'Wallet locked after too many wrong PINs': 'Portefeuille bloqué après trop de codes PIN erronés',
+  'Wallet locked after too many wrong PINs': 'Portefeuille verrouillé après trop de codes PIN erronés',
   'This approval code was already used': 'Ce code d’approbation a déjà été utilisé',
   'Approval code is not from this employee’s registered phone': 'Le code d’approbation ne provient pas du téléphone enregistré de cet employé',
   'Wrong PIN ({n} tries left). Ask the employee to try again.': 'Code PIN erroné ({n} essai(s) restant(s)). Demandez à l’employé de réessayer.',

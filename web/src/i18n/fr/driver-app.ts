@@ -19,7 +19,7 @@ export const fr: Record<string, string> = {
   'Download': 'Télécharger',
   'Driver app': 'Application chauffeur',
   'Every allocation, purchase, refund and receipt: the amount, fuel, station, time and the attendant who served you.':
-    'Chaque allocation, achat, remboursement et reçu : le montant, le carburant, la station, l’heure et le pompiste qui vous a servi.',
+    'Chaque dotation, achat, remboursement et reçu : le montant, le carburant, la station, l’heure et le pompiste qui vous a servi.',
   'Financial records are kept as long as the law and audits require. When you leave your company, your wallet is closed and any balance returns to the company.':
     'Les données financières sont conservées aussi longtemps que la loi et les audits l’exigent. Quand vous quittez votre entreprise, votre portefeuille est fermé et le solde éventuel revient à l’entreprise.',
   'For drivers · Android': 'Pour les chauffeurs · Android',
