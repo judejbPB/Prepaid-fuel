@@ -21,6 +21,7 @@ import { fr as driverApp } from './driver-app';
 import { fr as pilot } from './pilot';
 import { fr as pilotReview } from './pilot-review';
 import { fr as fuelAllocation } from './fuel-allocation';
+import { fr as prices } from './prices';
 
 // Shared words (common) win over a screen's own choice, so a term reads the same everywhere.
-export const FR: Record<string, string> = { ...accounting, ...alerts, ...assistant, ...reports, ...usage, ...stationPerf, ...stationMap, ...twoStep, ...staff, ...restrictions, ...settlement, ...monitoring, ...offlineLimits, ...driverApp, ...pilot, ...pilotReview, ...fuelAllocation, ...audit, ...distributor, ...corporate, ...station, ...employee, ...common };
+export const FR: Record<string, string> = { ...accounting, ...alerts, ...assistant, ...reports, ...usage, ...stationPerf, ...stationMap, ...twoStep, ...staff, ...restrictions, ...settlement, ...monitoring, ...offlineLimits, ...driverApp, ...pilot, ...pilotReview, ...fuelAllocation, ...prices, ...audit, ...distributor, ...corporate, ...station, ...employee, ...common };

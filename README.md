@@ -186,6 +186,20 @@ the company roster and the station's offline pack show what each fuel can spend.
 Premium diesel is a third fuel with its own contract price per company (Distributor → prices). Older databases
 are upgraded on start. Station monthly sales (station performance) still count premium diesel with diesel.
 
+### Fuel price changes
+Bandari changes the price per gallon of one fuel for every company at once, or for chosen companies
+(Distributor → *Fuel prices*): either **to a new price** or **up or down by an amount**, which keeps each
+company's negotiated difference. The screen shows every company's price now and after. A second distributor
+person approves; the change applies at once or at a chosen time (e.g. the official change at 06:00), and a
+scheduled one can be cancelled before it starts (`server/src/services/price-changes.ts`; scheduled changes
+apply before each request and every minute on the server).
+
+Rolled out to everyone: contract prices change for the next fueling and for allocations in gallons (a draft
+batch in gallons is valued when it posts); station terminals refresh their offline pack within a minute when
+online; a driver's phone gets the new price at its next sync, and an approval signed at the old price is
+refused with "connect once and try again". Fuelings already approved keep their price. Every app shows a
+notice of upcoming and recent changes; drivers and companies see their own price before and after.
+
 ### Station settlement
 What Bandari owes each station for the fuel drivers redeemed there is settled in its own record
 (Distributor → *Station settlement*), separate from the ledger: the station's fuel sales (`stn:N:clearing`)

@@ -105,6 +105,12 @@ export function createBatch(
 }
 
 function postBatch(ctx: Ctx, batchId: number, actorId: number | null) {
+  // Lines in gallons are valued at the price on the day they post, so a price change between preparing and
+  // posting still gives the driver the gallons the company chose.
+  for (const l of ctx.db.all("SELECT id, grade, mgal FROM allocation_lines WHERE batch_id = ? AND status = 'ready' AND mgal IS NOT NULL", batchId)) {
+    const k = ctx.db.get('SELECT price_minor FROM contracts WHERE company_id = (SELECT company_id FROM allocation_batches WHERE id = ?) AND grade = ? AND active = 1', batchId, l.grade);
+    if (k) ctx.db.run('UPDATE allocation_lines SET amount_minor = ? WHERE id = ?', valueOf(l.mgal, k.price_minor), l.id);
+  }
   const batch = getBatch(ctx, batchId);
   const company = ctx.db.get('SELECT * FROM companies WHERE id = ?', batch.company_id);
   if (company.status !== 'active') throw conflict('frozen', 'Company is frozen');

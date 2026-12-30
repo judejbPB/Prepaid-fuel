@@ -11,6 +11,7 @@ import {
   authorizeLocal, cancelLocal, completeLocal, createLocalRequest, isLocal, offlineStore, packUsable,
   refreshLocalRequest, syncAndRefresh, type OfflinePack,
 } from '../station-offline';
+import { PriceNotices } from './prices';
 import { RateCard } from '../feedback';
 import { Authed, BrandLogo, Empty, Kpi, PageHead, Shell, Status, useAction, useLoad, useLogout, useMe } from '../ui';
 import { ExceptionsPanel } from './shared';
@@ -192,6 +193,7 @@ function Terminal() {
           : <div className="banner bad mt"><span className="grow small"><b>{t('No connection.')}</b> {t('This terminal has no valid offline data, so it can’t approve fuelings. Reconnect once to download it.')}</span></div>)}
         {online && queued > 0 && <div className="banner mt"><span className="grow small">{t('Syncing {n} offline sale(s)…', { n: queued })}</span></div>}
         {syncNote && <div className="banner ok mt"><span className="grow small">{syncNote}</span><button className="ghost sm" onClick={() => setSyncNote(null)} aria-label={t('Dismiss')}>✕</button></div>}
+        {online && <div className="mt"><PriceNotices surface="station" /></div>}
         {!shift && !closing && <div className="banner mt">{online ? t('Open your named shift to start taking redemption requests.') : t('Open your named shift to start taking redemption requests (needs a connection).')}</div>}
         {shift && !closing && (online || offlineReady || active) && (
           <RequestFlow active={active} mode={mode} pack={pack} shiftId={shift.id} setActive={(r) => { setActive(r); reload(); }} />

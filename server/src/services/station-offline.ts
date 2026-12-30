@@ -1,3 +1,4 @@
+import { lastAppliedAt } from './price-changes.js';
 import { clampEarmarks, consumeEarmark, spendableByGrade } from '../earmarks.js';
 import { requireRole, type Actor } from '../auth.js';
 import type { Ctx } from '../context.js';
@@ -317,5 +318,6 @@ export function heartbeat(ctx: Ctx, actor: Actor, input: { queued: number; queue
     'UPDATE terminals SET heartbeat_at = ?, queued_count = ?, queued_minor = ?, queued_oldest_at = ? WHERE id = ?',
     nowIso(), input.queued, input.queuedMinor, input.queued ? oldest : null, terminal.id,
   );
-  return { ok: true };
+  // The terminal refreshes its offline pack when prices changed after it was downloaded.
+  return { ok: true, prices_changed_at: lastAppliedAt(ctx) };
 }

@@ -568,6 +568,25 @@ export class Db {
     // records how much of its fuel's set-aside it used.
     this.addColumns('allocation_lines', { grade: 'TEXT', mgal: 'INTEGER' });
     this.addColumns('redemptions', { earmark_minor: 'INTEGER NOT NULL DEFAULT 0', vehicle_desc: 'TEXT' });
+    // Fuel price changes for many companies at once (services/price-changes.ts).
+    this.raw.exec(`
+      CREATE TABLE IF NOT EXISTS price_changes (
+        id INTEGER PRIMARY KEY,
+        grade TEXT NOT NULL,
+        mode TEXT NOT NULL CHECK (mode IN ('set','shift')),
+        value_minor INTEGER NOT NULL,
+        company_ids TEXT,
+        effective_at TEXT,
+        note TEXT NOT NULL,
+        preview_json TEXT,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','scheduled','applied','rejected','cancelled')),
+        created_by INTEGER REFERENCES users(id),
+        approved_by INTEGER REFERENCES users(id),
+        decided_at TEXT,
+        decision_note TEXT,
+        applied_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );`);
     this.raw.exec(`
       CREATE TABLE IF NOT EXISTS fuel_earmarks (
         employee_id INTEGER NOT NULL REFERENCES employees(id),

@@ -12,6 +12,7 @@ import { locale, t } from '../i18n';
 import { LangToggle } from '../i18n/LangToggle';
 import { FuelNearMe } from './station-map';
 import { haitiDay } from '../station-offline';
+import { PriceNotices } from './prices';
 import { ruleLines, type Restrictions } from './restrictions';
 import { FeedbackModal, RateCard } from '../feedback';
 
@@ -123,6 +124,7 @@ function Balance({ w }: { w: any }) {
       <div className="row between"><div className="row" style={{ gap: 10 }}><img src="/alfa-logo.png" alt="ALFA" style={{ height: 18 }} /><h2>{t('My fuel')}</h2></div><div className="row" style={{ gap: 8 }}><LangToggle /><button className="ghost sm" onClick={logout}>{t('Sign out')}</button></div></div>
       <p className="muted" style={{ marginTop: -8 }}>{w.employee.name} · {w.employee.company_name}</p>
       {frozen && <div className="banner bad">{t('Your fuel wallet is frozen. Contact your company admin.')}</div>}
+      <PriceNotices surface="employee" />
       <div className="balance-card">
         <div className="sub">{t('Available')}</div>
         <div className="big num">{money(w.spendable_minor, w.currency)}</div>
