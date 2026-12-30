@@ -17,7 +17,7 @@ export const fr: Record<string, string> = {
   'This device cannot share its location.': 'Cet appareil ne peut pas partager sa position.',
   'Location not available. Allow location for this app, or place the pin on the map.': 'Position indisponible. Autorisez la localisation pour cette application, ou placez l’épingle sur la carte.',
   'Every station, sized by gallons served through ALFA this month. Orange needs a look: open alerts or exceptions, a terminal that is not working, or a frozen station.':
-    'Toutes les stations, de taille proportionnelle aux gallons servis via ALFA ce mois-ci. En orange, à vérifier : alertes ou exceptions ouvertes, terminal qui ne fonctionne pas, ou station gelée.',
+    'Toutes les stations, de taille proportionnelle aux gallons servis via ALFA ce mois-ci. En orange, à vérifier : alertes ou exceptions ouvertes, terminal qui ne fonctionne pas, ou station bloquée.',
   '{n} station(s) have no location yet: employees cannot find them on their map.': '{n} station(s) sans emplacement : les employés ne peuvent pas les trouver sur leur carte.',
   'Running normally': 'Fonctionne normalement',
   'Needs a look': 'À vérifier',
@@ -26,7 +26,7 @@ export const fr: Record<string, string> = {
   'Last fueling': 'Dernier plein',
   'Terminal active': 'Terminal actif',
   'Terminal not activated': 'Terminal non activé',
-  'Terminal frozen': 'Terminal gelé',
+  'Terminal frozen': 'Terminal bloqué',
   'No terminal': 'Pas de terminal',
   'No address': 'Pas d’adresse',
   'Move on the map': 'Déplacer sur la carte',

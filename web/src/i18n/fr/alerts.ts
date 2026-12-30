@@ -3,7 +3,7 @@
 export const fr: Record<string, string> = {
   'Fuel alerts': 'Alertes carburant',
   'Large fill': 'Plein important',
-  'Repeated fueling': 'Pleins rapprochés',
+  'Repeated fueling': 'Pleins répétés',
   'High daily volume': 'Volume journalier élevé',
   'Night fueling': 'Plein de nuit',
   'Repeated shift differences': 'Écarts de caisse répétés',
@@ -14,14 +14,14 @@ export const fr: Record<string, string> = {
   'Two fuelings {minutes} min apart at the same station; {gal} gal in total.': 'Deux pleins à {minutes} min d’intervalle dans la même station ; {gal} gal au total.',
   '{gal} gal in {count} fuelings on {day} (limit {limit} gal per day).': '{gal} gal en {count} pleins le {day} (limite {limit} gal par jour).',
   'Fueling at {hour}h, Haiti time ({gal} gal).': 'Plein à {hour} h, heure d’Haïti ({gal} gal).',
-  '{n} shifts with cash or meter differences in the last {days} days.': '{n} quarts avec des écarts de caisse ou de compteur au cours des {days} derniers jours.',
+  '{n} shifts with cash or meter differences in the last {days} days.': '{n} postes avec des écarts de caisse ou de compteur au cours des {days} derniers jours.',
   '{pct}% of this terminal’s sales this week were offline ({offline} of {total}). Offline sales are only checked when the terminal reconnects.':
     '{pct} % des ventes de ce terminal cette semaine ont été faites hors ligne ({offline} sur {total}). Les ventes hors ligne ne sont vérifiées qu’à la reconnexion du terminal.',
   'High': 'Élevée',
   'Medium': 'Moyenne',
   'Low': 'Faible',
   'Fixed rules look at the last 30 days of fuel sales and shifts and flag patterns worth a look. An alert blocks nothing and accuses no one: a person checks it, then marks it normal or to follow up. To stop an employee or a terminal, use Freeze in Clients & stations.':
-    'Des règles fixes examinent les ventes de carburant et les quarts des 30 derniers jours et signalent les cas à vérifier. Une alerte ne bloque rien et n’accuse personne : une personne la vérifie, puis la classe normale ou à suivre. Pour bloquer un employé ou un terminal, utilisez « Geler » dans Clients et stations.',
+    'Des règles fixes examinent les ventes de carburant et les postes des 30 derniers jours et signalent les cas à vérifier. Une alerte ne bloque rien et n’accuse personne : une personne la vérifie, puis la classe normale ou à suivre. Pour bloquer un employé ou un terminal, utilisez « Bloquer » dans Clients et stations.',
   'Show reviewed alerts': 'Afficher les alertes examinées',
   'To follow up': 'À suivre',
   'Normal': 'Normale',

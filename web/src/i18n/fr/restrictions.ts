@@ -1,6 +1,6 @@
 // Driver restrictions: the company editor, the roster chips, the driver's phone and the station checks.
 export const fr: Record<string, string> = {
-  'Each employee spends it within their restrictions (fuel type, stations, limits). Nothing moves until the batch is posted.': 'Chaque employé la dépense dans le cadre de ses restrictions (carburant, stations, plafonds). Rien ne bouge tant que le lot n’est pas comptabilisé.',
+  'Each employee spends it within their restrictions (fuel type, stations, limits). Nothing moves until the batch is posted.': 'Chaque employé la dépense dans le cadre de ses restrictions (carburant, stations, plafonds). Rien ne bouge tant que la liste n’est pas comptabilisée.',
   '{n} active drivers have no plate yet. They cannot fuel until you add one under Restrictions.': '{n} chauffeurs actifs n’ont pas encore de plaque. Ils ne peuvent pas faire le plein tant que vous n’en ajoutez pas une dans Restrictions.',
   'Every driver needs a vehicle plate': 'Plaque obligatoire pour chaque chauffeur',
   'Restrictions': 'Restrictions',

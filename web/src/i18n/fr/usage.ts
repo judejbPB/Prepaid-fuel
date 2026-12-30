@@ -6,7 +6,7 @@ export const fr: Record<string, string> = {
   'All departments': 'Tous les services',
   '{from} to {to} · figures by month, Haiti time': 'De {from} à {to} · chiffres par mois, heure d’Haïti',
   'Given to employees': 'Attribué aux employés',
-  'Allocations posted in the period': 'Allocations validées sur la période',
+  'Allocations posted in the period': 'Dotations validées sur la période',
   'Used at the pump': 'Utilisé à la pompe',
   '{gal} · {n} fueling(s)': '{gal} · {n} plein(s)',
   'Gallons in {month}': 'Gallons en {month}',

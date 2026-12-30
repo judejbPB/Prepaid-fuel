@@ -10,7 +10,7 @@ export const fr: Record<string, string> = {
   'Approve fueling': 'Approuver le plein',
   'Show this to the attendant': 'Montrez ce code au pompiste',
   'What went wrong?': 'Quel est le problème ?',
-  'My disputes': 'Mes contestations',
+  'My disputes': 'Mes réclamations',
   'Message from {name}, {when}:': 'Message de {name}, {when} :',
 
   // Wallet loading and states
@@ -28,7 +28,7 @@ export const fr: Record<string, string> = {
 
   // Balance
   'Your fuel wallet is frozen. Contact your company admin.':
-    'Votre portefeuille carburant est gelé. Contactez l’administrateur de votre entreprise.',
+    'Votre portefeuille carburant est bloqué. Contactez l’administrateur de votre entreprise.',
   'Available': 'Disponible',
   'Diesel or gasoline': 'Diesel ou gazoline',
   'earliest expiry {date}': 'première expiration le {date}',
@@ -65,7 +65,7 @@ export const fr: Record<string, string> = {
   'Your balance is too low for this request.': 'Votre solde est insuffisant pour cette demande.',
   'Confirm with PIN': 'Confirmez avec votre code PIN',
   'Confirm': 'Confirmer',
-  'Not me / cancel': 'Ce n’est pas moi / annuler',
+  'Not me / cancel': 'Ce n’est pas ma demande / annuler',
 
   // Approval code
   'Approval code': 'Code d’approbation',
@@ -81,12 +81,12 @@ export const fr: Record<string, string> = {
   'Pump {n}': 'Pompe {n}',
   'New balance': 'Nouveau solde',
   '{amount} not used was returned to your balance.': 'Le montant non utilisé ({amount}) a été recrédité sur votre solde.',
-  'Raise a dispute': 'Contester ce plein',
+  'Raise a dispute': 'Signaler un problème',
   'Cancel before fueling': 'Annuler avant le plein',
   'Back to my fuel': 'Retour à mon carburant',
   'e.g. The pump showed 7 gallons, not 12': 'ex. : la pompe affichait 7 gallons, pas 12',
-  'Dispute sent to the station and distributor': 'Contestation envoyée à la station et au distributeur',
-  'Send dispute': 'Envoyer la contestation',
+  'Dispute sent to the station and distributor': 'Réclamation envoyée à la station et au distributeur',
+  'Send dispute': 'Envoyer la réclamation',
   'Cancel': 'Annuler',
 
   // History

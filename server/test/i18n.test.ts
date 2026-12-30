@@ -123,7 +123,7 @@ describe('i18n coverage', () => {
       .toContain('Ce terminal appartient à Station 2');
     expect(localize('Refund is approved', 'fr')).toBe('Le remboursement est approuvé');
     expect(localize('Bank line BNK-9 is matched', 'fr')).toBe('La ligne bancaire BNK-9 est rapprochée');
-    expect(localize('Allocation batch not found', 'fr')).toBe('Lot d’allocation introuvable');
+    expect(localize('Allocation batch not found', 'fr')).toBe('Liste de dotations introuvable');
     expect(localize('Your company has no gasoline price yet', 'fr')).toBe('Votre entreprise n’a pas encore de prix pour la gazoline');
     expect(localize('Some brand new message', 'fr')).toBe('Some brand new message');
   });
@@ -136,7 +136,7 @@ describe('i18n coverage', () => {
     expect(localizeData('Station 1: offline sale of 500.00 HTG rejected at sync (wrong PIN)', 'fr'))
       .toBe('Station 1 : vente hors ligne de 500,00 HTG rejetée à la synchronisation (code PIN incorrect)');
     expect(localizeData('Station 1 shift close: 2,000.00 HTG variance awaiting explanation', 'fr')).toContain('2\u202f000,00 HTG');
-    expect(localizeData('Station 1 shift close: 2,000.00 HTG variance awaiting explanation', 'fr')).toMatch(/^Station 1, fermeture de quart/);
+    expect(localizeData('Station 1 shift close: 2,000.00 HTG variance awaiting explanation', 'fr')).toMatch(/^Station 1, fermeture de poste/);
     // User-entered text is left alone.
     expect(localizePayload({ items: [{ reason: 'Program ended', summary: 'wrong PIN' }] }, 'fr'))
       .toEqual({ items: [{ reason: 'Program ended', summary: 'code PIN incorrect' }] });
