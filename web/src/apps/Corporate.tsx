@@ -1,4 +1,5 @@
 import { ReportsAssistant } from './assistant';
+import { NotificationsPage } from './notifications';
 import { CompanyUsage } from './usage';
 import { CompanyMap } from './station-map';
 import { useMemo, useState } from 'react';
@@ -22,7 +23,7 @@ export default function Corporate() {
   return (
     <Authed surface="corporate">
       <Shell surface="corporate" nav={[
-        ['/corporate', t('Overview')], ['/corporate/usage', t('Fuel usage')], ['/corporate/map', t('Station map')], ['/corporate/allocations', t('Allocations')], ['/corporate/employees', t('Employees')], ['/corporate/statement', t('Statement')], ['/corporate/assistant', t('Ask the figures')],
+        ['/corporate', t('Overview')], ['/corporate/usage', t('Fuel usage')], ['/corporate/map', t('Station map')], ['/corporate/allocations', t('Allocations')], ['/corporate/employees', t('Employees')], ['/corporate/messages', t('Messages to drivers')], ['/corporate/statement', t('Statement')], ['/corporate/assistant', t('Ask the figures')],
       ]}>
         <Routes>
           <Route index element={<Overview />} />
@@ -30,6 +31,7 @@ export default function Corporate() {
           <Route path="map" element={<CompanyMap />} />
           <Route path="allocations" element={<Allocations />} />
           <Route path="employees" element={<Employees />} />
+          <Route path="messages" element={<NotificationsPage surface="corporate" />} />
           <Route path="statement" element={<Statement />} />
           <Route path="assistant" element={<ReportsAssistant surface="corporate" />} />
         </Routes>

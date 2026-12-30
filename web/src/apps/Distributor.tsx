@@ -15,6 +15,7 @@ import { SettlementPage } from './settlement';
 import { MonitoringPage } from './monitoring';
 import { OfflineLimitsPage } from './offline-limits';
 import { PricesPage } from './prices';
+import { NotificationsPage } from './notifications';
 import { ReadinessPage } from './pilot';
 import { PilotResultsPage } from './pilot-review';
 import { BankStatements, RefundsTable } from './finance';
@@ -29,7 +30,7 @@ export default function Distributor() {
       <Shell surface="distributor" nav={[
         ['/distributor', t('Overview')], ['/distributor/pilot', t('Pilot readiness')], ['/distributor/pilot-results', t('Pilot results')], ['/distributor/monitoring', t('Monitoring')], ['/distributor/reports', t('Reporting')], ['/distributor/usage', t('Company fuel usage')], ['/distributor/stations-performance', t('Station performance')], ['/distributor/map', t('Network map')], ['/distributor/funding', t('Funding queue')], ['/distributor/bank', t('Bank statements')],
         ['/distributor/refunds', t('Refunds')], ['/distributor/exceptions', t('Exceptions')], ['/distributor/alerts', t('Fuel alerts')],
-        ['/distributor/shifts', t('Shift reconciliation')], ['/distributor/settlements', t('Station settlement')], ['/distributor/offline-limits', t('Offline limits')], ['/distributor/prices', t('Fuel prices')], ['/distributor/network', t('Clients & stations')], ['/distributor/staff', t('Staff accounts')],
+        ['/distributor/shifts', t('Shift reconciliation')], ['/distributor/settlements', t('Station settlement')], ['/distributor/offline-limits', t('Offline limits')], ['/distributor/prices', t('Fuel prices')], ['/distributor/notifications', t('Notifications')], ['/distributor/network', t('Clients & stations')], ['/distributor/staff', t('Staff accounts')],
         ['/distributor/ledger', t('Ledger')], ['/distributor/assistant', t('Ask the figures')], ['/distributor/accounting', t('Sage export')], ['/distributor/audit', t('Audit log')],
       ]}>
         <Routes>
@@ -46,6 +47,7 @@ export default function Distributor() {
           <Route path="pilot-results" element={<PilotResultsPage />} />
           <Route path="offline-limits" element={<OfflineLimitsPage />} />
           <Route path="prices" element={<PricesPage />} />
+          <Route path="notifications" element={<NotificationsPage surface="distributor" />} />
           <Route path="network" element={<Network />} />
           <Route path="staff" element={<StaffPage />} />
           <Route path="ledger" element={<Ledger />} />

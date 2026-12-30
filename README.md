@@ -186,6 +186,17 @@ the company roster and the station's offline pack show what each fuel can spend.
 Premium diesel is a third fuel with its own contract price per company (Distributor → prices). Older databases
 are upgraded on start. Station monthly sales (station performance) still count premium diesel with diesel.
 
+### Notifications (distributor and clients)
+In-app notices, shown at the top of the driver's wallet, the company portal and the station apps (no SMS or
+push, so no cost per message; `server/src/services/notifications.ts`).
+- **Bandari** (Distributor → *Notifications*) sends announcements, promotions (optionally between two
+  dates) and **station closed / open again**, to drivers, company staff and/or station staff, for all or
+  chosen companies or stations. Closing a station marks it *closed* with the reason on every map until it
+  is reopened; reopening ends the "closed" notice. Drivers whose company limits them to other stations are
+  not told about that station.
+- **Client companies** (Corporate → *Messages to drivers*) write to all their drivers or chosen ones.
+- Each person marks notices *Got it*; the sender sees how many read it and can withdraw a notice.
+
 ### Fuel corrections (vehicle could not take all the fuel)
 When a tank fills before the amount approved and the fueling was confirmed for more than went in, the
 attendant taps *Did not all go in?* on the fueling (within 24 hours) and enters the gallons that actually
