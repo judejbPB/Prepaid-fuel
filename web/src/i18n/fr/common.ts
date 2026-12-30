@@ -103,7 +103,7 @@ export const fr: Record<string, string> = {
   'Station app': 'Application station',
   'Employee fuel wallet': 'Portefeuille carburant de l’employé',
   'That account can’t use the {app}.': 'Ce compte n’a pas accès à cet espace ({app}).',
-  'ALFA Prepaid fuel · powered by BOUSOL': 'ALFA Carburant prépayé · propulsé par BOUSOL',
+  'ALFA Prepaid fuel · powered by BOUSOL': 'ALFA Carburant prépayé · technologie BOUSOL',
   'Phone number': 'Numéro de téléphone',
   'Login': 'Identifiant',
   'Password': 'Mot de passe',
@@ -140,7 +140,7 @@ export const fr: Record<string, string> = {
   'Activate with {code} · {logins}': 'Activer avec {code} · {logins}',
   'Employee app': 'Application employé',
   'See your HTG balance, scan the station QR, approve with your PIN, get a receipt.': 'Consultez votre solde en HTG, scannez le QR de la station, approuvez avec votre code PIN, recevez un reçu.',
-  'ALFA · Prepaid fuel platform · powered by BOUSOL': 'ALFA · Plateforme de carburant prépayé · propulsé par BOUSOL',
+  'ALFA · Prepaid fuel platform · powered by BOUSOL': 'ALFA · Plateforme de carburant prépayé · technologie BOUSOL',
   'Prepaid Fuel Platform': 'Plateforme de carburant prépayé',
   'A closed-loop fuel entitlement system that digitizes the voucher program. Every gourde stays traceable to cleared funds; gallons are shown at the contract price for reference.':
     'Un système de droits au carburant en circuit fermé qui numérise le programme de bons. Chaque gourde reste traçable jusqu’aux fonds encaissés ; les gallons sont indiqués au prix contractuel, à titre indicatif.',
