@@ -569,6 +569,19 @@ export class Db {
     // records how much of its fuel's set-aside it used.
     this.addColumns('allocation_lines', { grade: 'TEXT', mgal: 'INTEGER' });
     this.addColumns('redemptions', { earmark_minor: 'INTEGER NOT NULL DEFAULT 0', vehicle_desc: 'TEXT' });
+    // Terminal alerts: a terminal silent during an open shift (services/terminal-alerts.ts).
+    this.raw.exec(`
+      CREATE TABLE IF NOT EXISTS terminal_alerts (
+        id INTEGER PRIMARY KEY,
+        terminal_id INTEGER NOT NULL REFERENCES terminals(id),
+        station_id INTEGER NOT NULL REFERENCES stations(id),
+        shift_id INTEGER REFERENCES shifts(id),
+        last_contact_at TEXT NOT NULL,
+        opened_at TEXT NOT NULL,
+        resolved_at TEXT,
+        resolution TEXT CHECK (resolution IN ('back_online','shift_closed'))
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS terminal_alerts_open ON terminal_alerts (terminal_id) WHERE resolved_at IS NULL;`);
     // In-app notifications (services/notifications.ts), and a station's service status (closed / open).
     this.raw.exec(`
       CREATE TABLE IF NOT EXISTS notifications (
