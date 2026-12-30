@@ -1,3 +1,4 @@
+import { clampEarmarks, earmarksOf } from '../earmarks.js';
 import { COMPANY, DISTRIBUTOR, hashSecret, randomToken, requireCompany, requireRole, sha256, verifySecret, type Actor, type Role } from '../auth.js';
 import type { Ctx } from '../context.js';
 import { describe as describeRules } from '../restrictions.js';
@@ -25,7 +26,7 @@ export function setContractPrice(
   ctx: Ctx, actor: Actor | null, input: { companyId: number; grade: string; priceMinor: number; currency?: string },
 ) {
   if (actor) requireRole(actor, ['dist_admin']);
-  if (!GRADES.includes(input.grade as any)) throw badRequest('bad_grade', 'Only diesel and gasoline are sold');
+  if (!GRADES.includes(input.grade as any)) throw badRequest('bad_grade', 'Only diesel, premium diesel and gasoline are sold');
   if (!Number.isInteger(input.priceMinor) || input.priceMinor <= 0) throw badRequest('bad_price', 'Price must be positive');
   return ctx.db.tx(() => {
     // Existing lots keep the price they were funded at; only new funding uses the new price.
@@ -167,6 +168,7 @@ export function listEmployees(ctx: Ctx, actor: Actor, companyId: number) {
       ...e,
       available_minor: ctx.ledger.balance(acct.available(e.id)),
       reserved_minor: ctx.ledger.balance(acct.reserved(e.id)),
+      earmarks: earmarksOf(ctx, e.id),
       restrictions: describeRules(ctx, ctx.db.get('SELECT * FROM employees WHERE id = ?', e.id), company),
     }));
 }
@@ -285,6 +287,10 @@ export function runExpirations(ctx: Ctx, actor: Actor, asOf = today()) {
           kind: 'expiration', refType: 'lot', refId: lot.id, companyId: lot.company_id,
           memo: `${lot.code} expired ${lot.expires_on}`, createdBy: actor.userId, lines,
         });
+      }
+      for (const h of holders) {
+        const m = /^emp:(\d+):available$/.exec(h.account);
+        if (m) clampEarmarks(ctx, Number(m[1]));
       }
       ctx.db.run("UPDATE lots SET status = 'expired' WHERE id = ?", lot.id);
       ctx.db.audit(actor.userId, 'lot.expire', 'lot', lot.id, { expiredMinor: total });

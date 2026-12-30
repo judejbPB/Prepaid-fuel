@@ -239,8 +239,8 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--n
 .lang-toggle.dark button.on { background: #fff; color: var(--navy); }
 
 /* ---------------------------------------------------------------- charts (charts.tsx)
-   Series colors are validated categorical slots (blue, orange) on the white card; text never wears them. */
-:root { --viz-1: #2a78d6; --viz-2: #eb6834; --viz-grid: #e7e7ef; }
+   Series colors are validated categorical slots (blue, orange, teal) on the white card; text never wears them. */
+:root { --viz-1: #2a78d6; --viz-2: #eb6834; --viz-3: #1a8f7d; --viz-grid: #e7e7ef; }
 .chart-card { transition: opacity 0.2s; }
 .viz svg { display: block; overflow: visible; outline: none; }
 .viz svg:focus-visible { box-shadow: 0 0 0 2px var(--navy-3); border-radius: 6px; }
@@ -269,6 +269,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--n
 .viz-seg:only-child { border-radius: 4px; }
 .viz-slot-1 { background: var(--viz-1); }
 .viz-slot-2 { background: var(--viz-2); }
+.viz-slot-3 { background: var(--viz-3); }
 .viz-swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
 .viz-legend { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .delta-good { color: var(--ok); font-weight: 600; }

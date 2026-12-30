@@ -149,7 +149,7 @@ export function HBars({ rows, format, empty }: { rows: BarRow[]; format: (v: num
 }
 
 /** Part-to-whole in one bar: segments separated by a 2px surface gap, with a legend carrying the values. */
-export function SplitBar({ parts, format, empty }: { parts: { name: string; value: number; slot: 1 | 2 }[]; format: (v: number) => string; empty: string }) {
+export function SplitBar({ parts, format, empty }: { parts: { name: string; value: number; slot: 1 | 2 | 3 }[]; format: (v: number) => string; empty: string }) {
   const total = parts.reduce((s, p) => s + p.value, 0);
   if (!total) return <p className="small muted">{empty}</p>;
   return (

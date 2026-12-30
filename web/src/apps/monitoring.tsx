@@ -11,7 +11,7 @@ const d = api('distributor');
 
 type Check = { code: string; [k: string]: any };
 type Tx = {
-  id: number; code: string; status: string; grade: string; pump: number; offline: number; vehicle_plate: string | null;
+  id: number; code: string; status: string; grade: string; pump: number; offline: number; vehicle_plate: string | null; vehicle_desc?: string | null;
   approved_minor: number | null; charged_minor: number | null; dispensed_mgal: number | null; price_minor: number | null; currency: string | null;
   created_at: string; approved_at: string | null; completed_at: string | null; synced_at: string | null;
   station_name: string; company_name: string | null; employee_name: string | null; attendant_name: string; terminal_label: string;
@@ -260,6 +260,7 @@ function ReceiptCheck() {
           {r.checks.map((c, i) => <div key={i} className="small bad">• {checkText(c)}</div>)}
           <div className="kv"><span>{t('Station')}</span><b>{r.station_name} · {t('Pump {n}', { n: r.pump })}</b></div>
           <div className="kv"><span>{t('Driver')}</span><b>{r.employee_name ?? '—'} · {r.company_name}{r.vehicle_plate ? ` · ${r.vehicle_plate}` : ''}</b></div>
+          {r.vehicle_desc && <div className="kv"><span>{t('Vehicle')}</span><b>{r.vehicle_desc}</b></div>}
           <div className="kv"><span>{t('Fuel')}</span><b>{r.dispensed_mgal != null ? `${gal(r.dispensed_mgal, 2)} gal ` : ''}{cap(r.grade)}{r.price_minor ? ` · ${money(r.price_minor)}/gal` : ''}</b></div>
           <div className="kv"><span>{t('Amount')}</span><b>{money(r.charged_minor ?? r.approved_minor)}</b></div>
           <div className="kv"><span>{t('When')}</span><b>{when(r.completed_at ?? r.created_at)}{r.offline ? ` · ${t('Offline')}` : ''}</b></div>

@@ -3,11 +3,12 @@ import { requireRole, type Actor } from '../auth.js';
 import type { Ctx } from '../context.js';
 import { AppError, badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { acct, type Line } from '../ledger.js';
+import { addEarmark, checkEarmarks, consumeEarmark } from '../earmarks.js';
 import { gallonsFor, GRADES, nowIso, toMgal, toMinor, valueOf } from '../units.js';
 import {
   decodeResponse, encodeChallenge, tokenMessage, verifyOfflineProof, verifyPinProof, verifySignature,
 } from '../offline.js';
-import { enforce } from '../restrictions.js';
+import { enforce, vehicleLine } from '../restrictions.js';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from({ length: 10 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
@@ -200,7 +201,7 @@ function parseQuantity(q: Quantity): { mgal: number | null; minor: number | null
 /** Step 1 · Attendant creates a one-time request for a grade and pump, in gallons or in currency. */
 export function createRequest(ctx: Ctx, actor: Actor, input: { grade: string; pump: number } & Quantity) {
   const { terminal, station } = attendantContext(ctx, actor);
-  if (!GRADES.includes(input.grade as any)) throw badRequest('bad_grade', 'Only diesel and gasoline are sold');
+  if (!GRADES.includes(input.grade as any)) throw badRequest('bad_grade', 'Only diesel, premium diesel and gasoline are sold');
   const { mgal, minor } = parseQuantity(input);
   if (!Number.isInteger(input.pump) || input.pump < 1) throw badRequest('bad_pump', 'Pump number required');
   return ctx.db.tx(() => {
@@ -313,7 +314,10 @@ export function authorizeRequest(ctx: Ctx, actor: Actor, id: number, rawToken: s
       throw conflict('price_changed', 'The price changed since the phone last synced. Connect the phone once and try again.');
     }
     // The company's rules for this driver: fuel type, station, caps, vehicle plate.
-    enforce(ctx, emp, company, { stationId: red.station_id, grade: red.grade, amountMinor: priced.amount });
+    enforce(ctx, emp, company, { stationId: red.station_id, grade: red.grade, amountMinor: priced.amount, mgal: priced.gallons });
+    // Money the company set aside for another fuel stays for that fuel.
+    checkEarmarks(ctx, emp.id, red.grade, priced.amount);
+    const earmarkUsed = consumeEarmark(ctx, emp.id, red.grade, priced.amount);
     const picks = ctx.ledger.pickFifo(acct.available(emp.id), priced.amount);
     const lines: Line[] = picks.flatMap((p) => [
       { account: acct.available(emp.id), unit: p.currency, lotId: p.lotId, debit: p.amount },
@@ -327,10 +331,10 @@ export function authorizeRequest(ctx: Ctx, actor: Actor, id: number, rawToken: s
     // Single use: the conditional update guarantees only one approval wins.
     const upd = ctx.db.run(
       `UPDATE redemptions SET status = 'approved', employee_id = ?, company_id = ?, device_key_id = ?, reserve_entry_id = ?,
-              approved_at = ?, price_minor = ?, currency = ?, approved_minor = ?, approved_mgal = ?, vehicle_plate = ?
+              approved_at = ?, price_minor = ?, currency = ?, approved_minor = ?, approved_mgal = ?, vehicle_plate = ?, vehicle_desc = ?, earmark_minor = ?
         WHERE id = ? AND status = 'pending'`,
       emp.id, emp.company_id, device.id, entryId, nowIso(), priced.price, priced.currency, priced.amount, priced.gallons,
-      emp.vehicle_plate ?? null, red.id,
+      emp.vehicle_plate ?? null, vehicleLine(emp), earmarkUsed, red.id,
     );
     if (upd.changes !== 1) throw conflict('not_pending', 'Request already used');
     ctx.db.audit(actor.userId, 'redemption.authorize', 'redemption', red.id, { employee: emp.id, device: device.id, counter: token.t, amount: priced.amount });
@@ -383,9 +387,12 @@ export function completeRequest(ctx: Ctx, actor: Actor, id: number, dispensed: Q
       memo: `${red.station_name} pump ${red.pump} · ${(mgal / 1000).toFixed(2)} gal ${red.grade} @ ${(red.price_minor / 100).toFixed(2)}`,
       createdBy: actor.userId, lines,
     });
+    // The set-aside used at approval covers what was charged; the rest goes back to the fuel's set-aside.
+    const earmarkKept = Math.min(charged, red.earmark_minor ?? 0);
+    if ((red.earmark_minor ?? 0) > earmarkKept) addEarmark(ctx, red.employee_id, red.grade, red.earmark_minor - earmarkKept);
     ctx.db.run(
-      "UPDATE redemptions SET status = 'completed', dispensed_mgal = ?, charged_minor = ?, confirm_entry_id = ?, completed_at = ? WHERE id = ?",
-      mgal, charged, entryId, nowIso(), red.id,
+      "UPDATE redemptions SET status = 'completed', dispensed_mgal = ?, charged_minor = ?, confirm_entry_id = ?, completed_at = ?, earmark_minor = ? WHERE id = ?",
+      mgal, charged, entryId, nowIso(), earmarkKept, red.id,
     );
     ctx.db.audit(actor.userId, 'redemption.complete', 'redemption', red.id, { mgal, charged });
     return getRedemption(ctx, red.id);
@@ -407,7 +414,8 @@ export function cancelRequest(ctx: Ctx, actor: Actor, id: number) {
       ctx.db.run("UPDATE redemptions SET status = 'cancelled' WHERE id = ?", id);
     } else if (red.status === 'approved') {
       ctx.ledger.reverse(red.reserve_entry_id, actor.userId, `Cancelled request ${red.code}`);
-      ctx.db.run("UPDATE redemptions SET status = 'cancelled' WHERE id = ?", id);
+      if (red.earmark_minor > 0) addEarmark(ctx, red.employee_id, red.grade, red.earmark_minor);
+      ctx.db.run("UPDATE redemptions SET status = 'cancelled', earmark_minor = 0 WHERE id = ?", id);
     } else {
       throw conflict('bad_state', `Request is ${red.status}`);
     }

@@ -26,11 +26,19 @@ export interface PackEmployee {
     per_fill_minor: number | null;
     daily_minor: number | null;
     monthly_minor: number | null;
+    per_fill_mgal?: number | null;
+    daily_mgal?: number | null;
+    monthly_mgal?: number | null;
     plate: string | null;
+    vehicle?: string | null;
     plate_required: boolean;
     spent_day_minor: number;
     spent_month_minor: number;
+    spent_day_mgal?: number;
+    spent_month_mgal?: number;
   };
+  /** Per fuel, what the driver can spend: money the company set aside for one fuel is not for the others. */
+  spendable_by_grade?: Record<string, number>;
 }
 
 export interface OfflinePack {
@@ -79,6 +87,7 @@ export interface LocalRequest {
   employee_name?: string;
   company_name?: string;
   vehicle_plate?: string | null;
+  vehicle_desc?: string | null;
   price_minor?: number;
   currency?: string;
   approved_minor?: number;
@@ -96,6 +105,8 @@ interface OfflineState {
   pinFailures: Record<string, number>;
   /** Counters accepted per device key since the pack was downloaded (local replay guard). */
   used: Record<string, number[]>;
+  /** Gallons approved offline per employee since the pack was downloaded (absent in older state). */
+  spentMgal?: Record<string, number>;
   /** Offline sales per employee since the pack was downloaded (absent in older state). */
   counts?: Record<string, number>;
 }
@@ -132,7 +143,7 @@ export const haitiDay = (d = new Date()) => dayFmt.format(d);
  * The company's rules for the driver, from the pack. Used today and this month = the server's figures at
  * download (when still the same day / month) plus everything this terminal approved offline since.
  */
-function ruleProblem(pack: OfflinePack, emp: PackEmployee, grade: string, amount: number, offlineSpent: number): string | null {
+function ruleProblem(pack: OfflinePack, emp: PackEmployee, grade: string, amount: number, offlineSpent: number, mgal = 0, offlineMgal = 0): string | null {
   const r = emp.rules;
   if (!r) return null;
   if (r.plate_required && !r.plate) return t('This driver has no vehicle plate on file. The company must add one before fueling.');
@@ -144,6 +155,11 @@ function ruleProblem(pack: OfflinePack, emp: PackEmployee, grade: string, amount
   const month = (pack.day?.slice(0, 7) === today.slice(0, 7) ? r.spent_month_minor : 0) + offlineSpent;
   if (r.daily_minor !== null && day + amount > r.daily_minor) return t('Over this driver’s daily limit');
   if (r.monthly_minor !== null && month + amount > r.monthly_minor) return t('Over this driver’s monthly limit');
+  if (r.per_fill_mgal != null && mgal > r.per_fill_mgal) return t('Over this driver’s limit per fill-up');
+  const dayMgal = (pack.day === today ? r.spent_day_mgal ?? 0 : 0) + offlineMgal;
+  const monthMgal = (pack.day?.slice(0, 7) === today.slice(0, 7) ? r.spent_month_mgal ?? 0 : 0) + offlineMgal;
+  if (r.daily_mgal != null && dayMgal + mgal > r.daily_mgal) return t('Over this driver’s daily limit');
+  if (r.monthly_mgal != null && monthMgal + mgal > r.monthly_mgal) return t('Over this driver’s monthly limit');
   return null;
 }
 
@@ -151,7 +167,7 @@ function ruleProblem(pack: OfflinePack, emp: PackEmployee, grade: string, amount
 
 export function createLocalRequest(pack: OfflinePack, shiftId: number, input: { grade: string; pump: number; amount?: number; gallons?: number }): LocalRequest {
   if (!packUsable(pack)) throw new OfflineError(t('The offline pack has expired. Reconnect to refresh it.'));
-  if (!['diesel', 'gasoline'].includes(input.grade)) throw new OfflineError(t('Only diesel and gasoline are sold'));
+  if (!['diesel', 'premium_diesel', 'gasoline'].includes(input.grade)) throw new OfflineError(t('Only diesel, premium diesel and gasoline are sold'));
   const minor = input.amount != null ? Math.round(input.amount * 100) : null;
   const mgal = input.gallons != null ? Math.round(input.gallons * 1000) : null;
   if ((minor ?? mgal ?? 0) <= 0) throw new OfflineError(t('Quantity must be positive'));
@@ -231,9 +247,12 @@ export async function authorizeLocal(pack: OfflinePack, r: LocalRequest, raw: st
   const gallons = r.requested_mgal ?? Math.floor((r.requested_minor! * 1000) / price.price_minor);
   if (amount > tok.m) throw new OfflineError(t('The price changed since the phone last synced. Connect the phone once and try again.'));
   const spent = state.spent[emp.employee_id] ?? 0;
-  const problem = ruleProblem(pack, emp, r.grade, amount, spent);
+  const spentMgal = state.spentMgal?.[emp.employee_id] ?? 0;
+  const problem = ruleProblem(pack, emp, r.grade, amount, spent, gallons, spentMgal);
   if (problem) throw new OfflineError(problem);
   if (amount > emp.available_minor - spent) throw new OfflineError(t('Balance too low for this amount'));
+  const forFuel = emp.spendable_by_grade?.[r.grade];
+  if (forFuel != null && amount > forFuel - spent) throw new OfflineError(t('Part of this balance is set aside for another fuel by the company'));
   const count = state.counts?.[emp.employee_id] ?? 0;
   if (pack.limits.per_sale_minor && amount > pack.limits.per_sale_minor) {
     throw new OfflineError(t('Offline, a single sale can be at most {amount}. Wait for the connection to return, or fuel less.', { amount: money(pack.limits.per_sale_minor) }));
@@ -246,6 +265,7 @@ export async function authorizeLocal(pack: OfflinePack, r: LocalRequest, raw: st
 
   write(KEYS.state, {
     spent: { ...state.spent, [emp.employee_id]: spent + amount },
+    spentMgal: { ...(state.spentMgal ?? {}), [emp.employee_id]: spentMgal + gallons },
     terminalTotal: state.terminalTotal + amount,
     pinFailures: { ...state.pinFailures, [emp.employee_id]: 0 },
     used,
@@ -254,12 +274,13 @@ export async function authorizeLocal(pack: OfflinePack, r: LocalRequest, raw: st
   return save({
     ...r, status: 'approved', challenge: null, employee_id: emp.employee_id, employee_name: emp.name, company_name: emp.company_name,
     vehicle_plate: emp.rules?.plate ?? null,
+    vehicle_desc: emp.rules?.vehicle ?? null,
     price_minor: price.price_minor, currency: price.currency, approved_minor: amount, approved_mgal: gallons,
     token: raw, approved_at: new Date().toISOString(),
   });
 }
 
-function release(employeeId: number, amount: number, sale = false) {
+function release(employeeId: number, amount: number, sale = false, mgal = 0) {
   const s = offlineStore.state();
   const counts = { ...(s.counts ?? {}) };
   if (sale) counts[employeeId] = Math.max(0, (counts[employeeId] ?? 0) - 1);
@@ -267,6 +288,7 @@ function release(employeeId: number, amount: number, sale = false) {
     ...s,
     counts,
     spent: { ...s.spent, [employeeId]: Math.max(0, (s.spent[employeeId] ?? 0) - amount) },
+    spentMgal: { ...(s.spentMgal ?? {}), [employeeId]: Math.max(0, (s.spentMgal?.[employeeId] ?? 0) - mgal) },
     terminalTotal: Math.max(0, s.terminalTotal - amount),
   });
 }
@@ -286,7 +308,7 @@ export function completeLocal(r: LocalRequest, q: { amount?: number; gallons?: n
   }
   if (!(charged > 0)) throw new OfflineError(t('Use cancel if nothing was dispensed'));
   if (charged > r.approved_minor!) throw new OfflineError(t('Cannot dispense more than the employee approved'));
-  release(r.employee_id!, r.approved_minor! - charged);
+  release(r.employee_id!, r.approved_minor! - charged, false, Math.max(0, r.approved_mgal! - mgal));
   const now = new Date().toISOString();
   const sale: OfflineSale = {
     clientId: crypto.randomUUID(), code: r.code, nonce: JSON.parse(new TextDecoder().decode(fromB64url(r.token!.slice(RESPONSE_PREFIX.length)))).n,
@@ -299,7 +321,7 @@ export function completeLocal(r: LocalRequest, q: { amount?: number; gallons?: n
 }
 
 export function cancelLocal(r: LocalRequest): LocalRequest {
-  if (r.status === 'approved') release(r.employee_id!, r.approved_minor!, true);
+  if (r.status === 'approved') release(r.employee_id!, r.approved_minor!, true, r.approved_mgal ?? 0);
   return save({ ...r, status: 'cancelled', challenge: null });
 }
 
@@ -348,6 +370,7 @@ export async function syncAndRefresh(
     const fresh = emptyState();
     if (active?.status === 'approved') {
       fresh.spent[active.employee_id!] = active.approved_minor!;
+      fresh.spentMgal = { [active.employee_id!]: active.approved_mgal ?? 0 };
       fresh.terminalTotal = active.approved_minor!;
     }
     write(KEYS.state, fresh);

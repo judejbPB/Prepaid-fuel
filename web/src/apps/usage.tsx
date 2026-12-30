@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, cap, gal, money, type Surface } from '../api';
+import { api, cap, gal, money, type Surface, FUELS } from '../api';
 import { ChartCard, compact, HBars, PairedColumns, SplitBar, StatTile } from '../charts';
 import { lang, locale, t } from '../i18n';
 import { Empty, PageHead, useLoad, useMe } from '../ui';
@@ -77,8 +77,8 @@ export function CompanyUsage({ surface = 'corporate', companyId, picker }: { sur
   const head = (m: string, i: number) => (i === data.months.length - 1 ? t('{month} (so far)', { month: monthLabel(m) }) : monthLabel(m));
   const employees = (data?.employees ?? []).filter((e: any) =>
     (!onlyFlagged || e.flags.length) && (!search || `${e.name} ${e.dept ?? ''}`.toLowerCase().includes(search.toLowerCase())));
-  const gradeParts = data ? (['diesel', 'gasoline'] as const).map((g, i) => ({
-    name: cap(g), value: data.grades.find((x: any) => x.grade === g)?.mgal ?? 0, slot: (i + 1) as 1 | 2,
+  const gradeParts = data ? FUELS.map((g, i) => ({
+    name: cap(g), value: data.grades.find((x: any) => x.grade === g)?.mgal ?? 0, slot: (i + 1) as 1 | 2 | 3,
   })) : [];
 
   return (

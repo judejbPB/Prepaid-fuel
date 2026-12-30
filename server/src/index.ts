@@ -7,6 +7,7 @@ import { createCtx } from './context.js';
 import { purgeExpired } from './security.js';
 import { createUser } from './services/admin.js';
 import { runRecurring } from './services/allocation.js';
+import { applyDue as applyDuePrices } from './services/price-changes.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const env = process.env;
@@ -62,6 +63,7 @@ const app = buildApp(ctx, {
 // old sign-in throttle rows are cleared at the same time.
 setInterval(() => {
   try { purgeExpired(ctx.db); } catch (err) { app.log.error(err, 'purge failed'); }
+  try { applyDuePrices(ctx); } catch (err) { app.log.error(err, 'price change apply failed'); }
   try {
     const results = runRecurring(ctx, null);
     if (results.length) app.log.info({ results }, 'recurring allocations run');
@@ -69,6 +71,8 @@ setInterval(() => {
     app.log.error(err, 'recurring run failed');
   }
 }, 60 * 60 * 1000).unref();
+// Scheduled price changes apply on time even when nobody is using the app (requests also apply them first).
+setInterval(() => { try { applyDuePrices(ctx); } catch (err) { app.log.error(err, 'price change apply failed'); } }, 60 * 1000).unref();
 
 if (backupDir) {
   const backup = () => {

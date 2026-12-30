@@ -1,3 +1,4 @@
+import { earmarksOf, spendableByGrade } from '../earmarks.js';
 import { COMPANY, DISTRIBUTOR, requireCompany, requireRole, type Actor } from '../auth.js';
 import type { Ctx } from '../context.js';
 import { forbidden } from '../errors.js';
@@ -126,6 +127,9 @@ export function wallet(ctx: Ctx, actor: Actor) {
     reserved_minor: ctx.ledger.balance(acct.reserved(emp.id)),
     prices: contracts,
     gallons_ref: gallonsReference(contracts, available),
+    // Money the company set aside for one fuel, and per fuel what can be spent on it.
+    earmarks: earmarksOf(ctx, emp.id),
+    spendable_by_grade: spendableByGrade(ctx, emp.id, available),
     next_expiry: lots.find((l) => l.status === 'active')?.expires_on ?? null,
     lots: lots.map((l) => ({ code: l.code, balance: l.balance, currency: l.currency, expires_on: l.expires_on, status: l.status })),
     // The company's rules for this driver, shown on the phone and checked before it signs an approval.

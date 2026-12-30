@@ -10,6 +10,7 @@ import * as restrictions from './restrictions.js';
 import * as settlement from './services/settlement.js';
 import * as monitor from './services/monitoring.js';
 import * as offlineLimits from './services/offline-limits.js';
+import * as prices from './services/price-changes.js';
 import * as roster from './services/roster-import.js';
 import * as pilot from './services/pilot.js';
 import * as review from './services/pilot-review.js';
@@ -47,8 +48,9 @@ declare module 'fastify' {
   }
 }
 
-const grade = z.enum(['diesel', 'gasoline']);
+const grade = z.enum(['diesel', 'premium_diesel', 'gasoline']);
 const money = z.number().positive().max(1e10);
+const vtext = z.string().max(120).nullable().optional();
 const id = z.coerce.number().int().positive();
 // Size limits on every list and map in a request (with the 1 MB body limit) keep validation cheap.
 const fewKeys = (max: number) => (o: Record<string, unknown>) => Object.keys(o).length <= max;
@@ -166,6 +168,8 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
   // ----------------------------------------------------------------- protected
   app.register(async (api) => {
     api.addHook('preHandler', auth);
+    // A price change scheduled for a time that has come applies before the request reads any price.
+    api.addHook('preHandler', async (req) => { try { prices.applyDue(ctx); } catch (err) { req.log.error(err, 'price change apply failed'); } });
 
     api.get('/api/me', async (req) => {
       const a = req.actor;
@@ -410,8 +414,10 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
     api.post('/api/employees/:id/restrictions', async (req) => {
       const cap = z.number().positive().max(1e9).nullable();
       const b = body(z.object({
-        grades: z.array(grade).max(2).nullable(), stationIds: z.array(id).max(500).nullable(),
+        grades: z.array(grade).max(3).nullable(), stationIds: z.array(id).max(500).nullable(),
         perFill: cap, daily: cap, monthly: cap, plate: z.string().max(20).nullable(),
+        perFillGal: cap.optional(), dailyGal: cap.optional(), monthlyGal: cap.optional(),
+        vehicle: z.object({ type: vtext, model: vtext, color: vtext, description: vtext }).partial().nullable().optional(),
       }), req);
       return restrictions.setRules(ctx, req.actor, params(req), b);
     });
@@ -464,6 +470,28 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
       return offlineLimits.decideChange(ctx, req.actor, params(req), b.approve, b.note);
     });
     api.post('/api/offline-limits/changes/:id/cancel', async (req) => offlineLimits.cancelChange(ctx, req.actor, params(req)));
+    // Fuel price changes (Bandari): many companies at once, approved by a second person, applied now or at a set time.
+    api.get('/api/prices', async (req) => prices.overview(ctx, req.actor));
+    const priceInput = z.object({
+      grade, mode: z.enum(['set', 'shift']), value: z.number().refine((v) => v !== 0 && Math.abs(v) <= 1e6, 'Bad price'),
+      companyIds: z.array(id).max(1000).nullable(),
+    });
+    api.post('/api/prices/preview', async (req) => {
+      const b = body(priceInput, req);
+      return prices.previewChange(ctx, req.actor, { grade: b.grade, mode: b.mode, valueMinor: Math.round(b.value * 100), companyIds: b.companyIds });
+    });
+    api.post('/api/prices/changes', async (req) => {
+      const b = body(priceInput.extend({ effectiveAt: z.string().datetime({ offset: true }).nullable(), note: z.string().max(500) }), req);
+      const at = b.effectiveAt ? new Date(b.effectiveAt).toISOString().replace('T', ' ').slice(0, 19) : null;
+      return prices.proposeChange(ctx, req.actor, { grade: b.grade, mode: b.mode, valueMinor: Math.round(b.value * 100), companyIds: b.companyIds, effectiveAt: at, note: b.note });
+    });
+    api.post('/api/prices/changes/:id/decide', async (req) => {
+      const b = body(z.object({ approve: z.boolean(), note: z.string().max(500).optional() }), req);
+      return prices.decideChange(ctx, req.actor, params(req), b.approve, b.note);
+    });
+    api.post('/api/prices/changes/:id/cancel', async (req) => prices.cancelChange(ctx, req.actor, params(req)));
+    // Every signed-in person: upcoming and recent price changes that concern them.
+    api.get('/api/price-notices', async (req) => prices.notices(ctx, req.actor));
     // Console monitoring (distributor, read-only).
     api.get('/api/monitor/summary', async (req) => monitor.summary(ctx, req.actor));
     api.get('/api/monitor/transactions', async (req) => {
@@ -491,7 +519,9 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
     api.post('/api/batches', async (req) =>
       alloc.createBatch(ctx, req.actor, body(z.object({
         companyId: id, title: z.string().min(2),
-        lines: z.array(z.object({ employeeId: id, amount: money })).min(1).max(5000),
+        lines: z.array(z.object({
+          employeeId: id, amount: money.nullable().optional(), grade: grade.nullable().optional(), gallons: z.number().positive().max(100_000).nullable().optional(),
+        }).refine((l) => (l.amount != null) !== (l.gallons != null), 'Give either an amount or gallons')).min(1).max(5000),
       }), req)));
     api.post('/api/batches/:id/submit', async (req) => alloc.submitBatch(ctx, req.actor, params(req)));
     api.post('/api/batches/:id/approve', async (req) => alloc.approveBatch(ctx, req.actor, params(req)));

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
+import { PriceNotices } from './apps/prices';
 import { api, ApiError, cap, session, SIGNED_OUT_EVENT, type Surface } from './api';
 import { t } from './i18n';
 import { LangToggle } from './i18n/LangToggle';
@@ -319,7 +320,7 @@ export function Shell({ surface, nav, children }: { surface: Surface; nav: [stri
           <div style={{ marginTop: 8 }}><LangToggle dark /></div>
         </div>
       </nav>
-      <main className="main">{children}</main>
+      <main className="main"><PriceNotices surface={surface} />{children}</main>
     </div>
   );
 }

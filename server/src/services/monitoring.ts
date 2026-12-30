@@ -32,7 +32,7 @@ export type Check =
 export const MISMATCH = new Set(['no_ledger', 'ledger_differs', 'price_math', 'over_approved', 'no_phone_approval']);
 
 const ROW_SQL = `
-  SELECT r.id, r.code, r.status, r.grade, r.pump, r.offline, r.station_id, r.company_id, r.employee_id, r.vehicle_plate,
+  SELECT r.id, r.code, r.status, r.grade, r.pump, r.offline, r.station_id, r.company_id, r.employee_id, r.vehicle_plate, r.vehicle_desc,
          r.requested_minor, r.requested_mgal, r.approved_minor, r.approved_mgal, r.dispensed_mgal, r.charged_minor, r.price_minor, r.currency,
          r.device_key_id, r.confirm_entry_id, r.created_at, r.approved_at, r.completed_at,
          s.name AS station_name, c.name AS company_name, e.name AS employee_name, u.name AS attendant_name, t.label AS terminal_label,

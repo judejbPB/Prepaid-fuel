@@ -92,6 +92,8 @@ export const money = (minor: number | null | undefined, currency = 'HTG') =>
  * Display form of a stored enum value (fuel grade, status, role…): capitalised, then translated. Every value
  * the server can send has an entry in i18n/fr/common.ts.
  */
+/** Fuels sold, in the order screens list them. */
+export const FUELS = ['diesel', 'premium_diesel', 'gasoline'] as const;
 export const cap = (s: string) => (s ? t(s[0].toUpperCase() + s.slice(1).replace(/_/g, ' ')) : s);
 export const when = (iso: string | null | undefined) => {
   if (!iso) return '—';

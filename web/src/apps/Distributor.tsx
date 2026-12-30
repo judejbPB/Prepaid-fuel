@@ -1,7 +1,7 @@
 import { auditAction, auditDetails, auditEntity } from '../auditLabels';
 import { useState } from 'react';
 import { Link, Route, Routes } from 'react-router-dom';
-import { api, cap, date, gal, money, when } from '../api';
+import { api, cap, date, gal, money, when, FUELS } from '../api';
 import { Authed, Empty, Kpi, Modal, PageHead, Shell, Status, roleLabel, useAction, useLoad, useMe } from '../ui';
 import { SageExport } from './accounting';
 import { FuelAlerts } from './alerts';
@@ -14,6 +14,7 @@ import { StaffPage, temporaryPassword } from './staff';
 import { SettlementPage } from './settlement';
 import { MonitoringPage } from './monitoring';
 import { OfflineLimitsPage } from './offline-limits';
+import { PricesPage } from './prices';
 import { ReadinessPage } from './pilot';
 import { PilotResultsPage } from './pilot-review';
 import { BankStatements, RefundsTable } from './finance';
@@ -28,7 +29,7 @@ export default function Distributor() {
       <Shell surface="distributor" nav={[
         ['/distributor', t('Overview')], ['/distributor/pilot', t('Pilot readiness')], ['/distributor/pilot-results', t('Pilot results')], ['/distributor/monitoring', t('Monitoring')], ['/distributor/reports', t('Reporting')], ['/distributor/usage', t('Company fuel usage')], ['/distributor/stations-performance', t('Station performance')], ['/distributor/map', t('Network map')], ['/distributor/funding', t('Funding queue')], ['/distributor/bank', t('Bank statements')],
         ['/distributor/refunds', t('Refunds')], ['/distributor/exceptions', t('Exceptions')], ['/distributor/alerts', t('Fuel alerts')],
-        ['/distributor/shifts', t('Shift reconciliation')], ['/distributor/settlements', t('Station settlement')], ['/distributor/offline-limits', t('Offline limits')], ['/distributor/network', t('Clients & stations')], ['/distributor/staff', t('Staff accounts')],
+        ['/distributor/shifts', t('Shift reconciliation')], ['/distributor/settlements', t('Station settlement')], ['/distributor/offline-limits', t('Offline limits')], ['/distributor/prices', t('Fuel prices')], ['/distributor/network', t('Clients & stations')], ['/distributor/staff', t('Staff accounts')],
         ['/distributor/ledger', t('Ledger')], ['/distributor/assistant', t('Ask the figures')], ['/distributor/accounting', t('Sage export')], ['/distributor/audit', t('Audit log')],
       ]}>
         <Routes>
@@ -44,6 +45,7 @@ export default function Distributor() {
           <Route path="pilot" element={<ReadinessPage />} />
           <Route path="pilot-results" element={<PilotResultsPage />} />
           <Route path="offline-limits" element={<OfflineLimitsPage />} />
+          <Route path="prices" element={<PricesPage />} />
           <Route path="network" element={<Network />} />
           <Route path="staff" element={<StaffPage />} />
           <Route path="ledger" element={<Ledger />} />
@@ -400,7 +402,7 @@ export function NetworkModal({ modal, stations, companies, onClose, onDone }: { 
         {modal.kind === 'company' && <label>{t('Allocation batches above this amount (HTG) need a second approver')}<input type="number" placeholder="500000" onChange={set('threshold')} /></label>}
         {modal.kind === 'station' && <label>{t('Address')}<input onChange={set('address')} /></label>}
         {modal.kind === 'price' && <>
-          <label>{t('Grade')}<select value={f.grade} onChange={set('grade')}><option value="diesel">{cap('diesel')}</option><option value="gasoline">{cap('gasoline')}</option></select></label>
+          <label>{t('Grade')}<select value={f.grade} onChange={set('grade')}>{FUELS.map((g) => <option key={g} value={g}>{cap(g)}</option>)}</select></label>
           <label>{t('Price per gallon (HTG)')}<input type="number" step="0.01" onChange={set('price')} /></label>
           <p className="small muted">{t('Applies to fuelings approved from now on. Balances are in HTG and are not affected.')}</p>
         </>}

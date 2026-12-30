@@ -12,6 +12,7 @@ import { locale, t } from '../i18n';
 import { LangToggle } from '../i18n/LangToggle';
 import { FuelNearMe } from './station-map';
 import { haitiDay } from '../station-offline';
+import { PriceNotices } from './prices';
 import { ruleLines, type Restrictions } from './restrictions';
 import { FeedbackModal, RateCard } from '../feedback';
 
@@ -123,18 +124,33 @@ function Balance({ w }: { w: any }) {
       <div className="row between"><div className="row" style={{ gap: 10 }}><img src="/alfa-logo.png" alt="ALFA" style={{ height: 18 }} /><h2>{t('My fuel')}</h2></div><div className="row" style={{ gap: 8 }}><LangToggle /><button className="ghost sm" onClick={logout}>{t('Sign out')}</button></div></div>
       <p className="muted" style={{ marginTop: -8 }}>{w.employee.name} · {w.employee.company_name}</p>
       {frozen && <div className="banner bad">{t('Your fuel wallet is frozen. Contact your company admin.')}</div>}
+      <PriceNotices surface="employee" />
       <div className="balance-card">
         <div className="sub">{t('Available')}</div>
         <div className="big num">{money(w.spendable_minor, w.currency)}</div>
-        <div className="sub">{w.restrictions?.grades ? w.restrictions.grades.map(cap).join(', ') : t('Diesel or gasoline')}{w.next_expiry ? ' · ' + t('earliest expiry {date}', { date: date(w.next_expiry) }) : ''}</div>
+        <div className="sub">{w.restrictions?.grades ? w.restrictions.grades.map(cap).join(', ') : t('Any fuel')}{w.next_expiry ? ' · ' + t('earliest expiry {date}', { date: date(w.next_expiry) }) : ''}</div>
       </div>
+      {Object.keys(w.earmarks ?? {}).length > 0 && (
+        <div className="card" style={{ padding: 12 }} data-testid="earmarks">
+          <div className="small muted" style={{ marginBottom: 6 }}>{t('Set aside by {company} for one fuel', { company: w.employee.company_name })}</div>
+          {Object.entries(w.earmarks as Record<string, number>).map(([g, minor]) => {
+            const price = w.prices.find((p: any) => p.grade === g)?.price_minor;
+            return (
+              <div className="kv" key={g}>
+                <span>{cap(g)}</span>
+                <b className="num">{money(minor, w.currency)}{price ? ` · ≈ ${gal(Math.floor((minor * 1000) / price), 1)} gal` : ''}</b>
+              </div>
+            );
+          })}
+        </div>
+      )}
       <MyRules w={w} />
       <div>
         <div className="small muted" style={{ marginBottom: 4 }}>{t('About how much fuel that buys')}</div>
         {w.prices.filter((p: any) => !w.restrictions?.grades || w.restrictions.grades.includes(p.grade)).map((p: any) => (
           <div className="kv" key={p.grade}>
             <span>{cap(p.grade)} <span className="small muted">{t('at {price}/gal', { price: money(p.price_minor, p.currency) })}</span></span>
-            <b className="num">≈ {gal(Math.floor((Math.max(0, w.spendable_minor) * 1000) / p.price_minor), 1)} gal</b>
+            <b className="num">≈ {gal(Math.floor((Math.max(0, forFuel(w, p.grade)) * 1000) / p.price_minor), 1)} gal</b>
           </div>
         ))}
       </div>
@@ -164,7 +180,7 @@ function MyRules({ w }: { w: any }) {
   return (
     <div className="card" style={{ padding: 12 }}>
       <div className="small muted" style={{ marginBottom: 6 }}>{t('Set by {company}', { company: w.employee.company_name })}</div>
-      <div className="row" style={{ flexWrap: 'wrap', gap: 4 }}>{lines.map((l) => <span key={l} className="badge info">{l}</span>)}</div>
+      <div className="row" style={{ flexWrap: 'wrap', gap: 4 }}>{lines.map((l) => <span key={l} className="badge info" style={{ whiteSpace: 'normal' }}>{l}</span>)}</div>
       {r.stations && r.stations.length > 1 && <div className="small muted" style={{ marginTop: 6 }}>{r.stations.map((s) => s.name).join(' · ')}</div>}
       {(left !== null || r.left_month_minor !== null) && (
         <div className="small" style={{ marginTop: 6 }}>
@@ -177,6 +193,9 @@ function MyRules({ w }: { w: any }) {
   );
 }
 
+/** What this wallet can spend on one fuel: its balance less what the company set aside for other fuels. */
+const forFuel = (w: any, grade: string) => Math.min(w.spendable_minor, (w.spendable_by_grade?.[grade] ?? w.available_minor) - pendingTotal(w));
+
 const pendingTotal = (w: any) => (w.pending ?? []).reduce((s: number, p: any) => s + p.max, 0);
 
 /** What the daily cap still allows: the server's figure (if synced today) less approvals not yet synced. */
@@ -188,7 +207,7 @@ function leftToday(w: any): number | null {
 }
 
 /** Why this phone should not approve this request (the station checks again; this saves a wasted PIN). */
-function ruleBlock(w: any, ch: { i?: number; g: string }, amount: number): string | null {
+function ruleBlock(w: any, ch: { i?: number; g: string }, amount: number, mgal: number | null = null): string | null {
   const r: Restrictions | undefined = w.restrictions;
   if (!r) return null;
   if (r.plate_required && !r.vehicle_plate) return t('Your company has not added your vehicle plate yet. Ask them to add it before fueling.');
@@ -198,6 +217,13 @@ function ruleBlock(w: any, ch: { i?: number; g: string }, amount: number): strin
   const left = leftToday(w);
   if (left !== null && amount > left) return t('This is more than you have left today ({amount}).', { amount: money(left, w.currency) });
   if (r.left_month_minor !== null && amount > r.left_month_minor - pendingTotal(w)) return t('This is more than you have left this month.');
+  if (mgal !== null) {
+    if (r.per_fill_cap_mgal != null && mgal > r.per_fill_cap_mgal) return t('This is more than your limit per fill-up ({gal} gal).', { gal: gal(r.per_fill_cap_mgal, 1) });
+    const fromServer = haitiDay(new Date(w.synced_at)) === haitiDay();
+    if (r.daily_cap_mgal != null && mgal > (fromServer ? r.left_today_mgal ?? r.daily_cap_mgal : r.daily_cap_mgal)) return t('This is more than you have left today ({gal} gal).', { gal: gal(fromServer ? r.left_today_mgal ?? r.daily_cap_mgal : r.daily_cap_mgal, 1) });
+    if (r.left_month_mgal != null && mgal > r.left_month_mgal) return t('This is more than you have left this month.');
+  }
+  if (amount <= w.spendable_minor && amount > forFuel(w, ch.g)) return t('Part of your balance is set aside by your company for another fuel.');
   return null;
 }
 
@@ -251,7 +277,7 @@ function Confirm({ w, challenge, onCode }: { w: any; challenge: string | null; o
   const price = w.prices.find((p: any) => p.grade === ch.g)?.price_minor;
   const gallons = ch.q ?? (price ? Math.floor((ch.a! * 1000) / price) : null);
   const short = max !== null && max > w.spendable_minor;
-  const blocked = max !== null ? ruleBlock(w, ch, max) : null;
+  const blocked = max !== null ? ruleBlock(w, ch, max, gallons) : null;
   const press = (k: string) => setPin((p) => (k === '⌫' ? p.slice(0, -1) : p.length < 6 ? p + k : p));
   const confirm = async () => {
     const out = await run(() => approveChallenge(w.employee.id, ch, max!, pin));
