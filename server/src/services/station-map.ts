@@ -11,17 +11,19 @@ import { badRequest, forbidden, notFound } from '../errors.js';
 // Haiti, with a margin: catches swapped or mistyped coordinates.
 const BOUNDS = { latMin: 17.8, latMax: 20.2, lngMin: -74.6, lngMax: -71.5 };
 
-type Station = { id: number; name: string; address: string | null; lat: number | null; lng: number | null; hours: string | null; status: string };
+type Station = { id: number; name: string; address: string | null; lat: number | null; lng: number | null; hours: string | null; status: string; service_status: string; service_note: string | null; service_since: string | null };
 
 const since = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().replace('T', ' ').slice(0, 19);
 
 export function stationMap(ctx: Ctx, actor: Actor) {
-  const stations = ctx.db.all<Station>('SELECT id, name, address, lat, lng, hours, status FROM stations ORDER BY name');
+  const stations = ctx.db.all<Station>('SELECT id, name, address, lat, lng, hours, status, service_status, service_note, service_since FROM stations ORDER BY name');
   const terminal = new Map(ctx.db.all<{ station_id: number; status: string; activated: number }>(
     "SELECT station_id, status, device_key_hash IS NOT NULL AS activated FROM terminals WHERE status != 'retired'",
   ).map((t) => [t.station_id, t]));
   const located = (s: Station) => s.lat != null && s.lng != null;
-  const base = (s: Station) => ({ id: s.id, name: s.name, address: s.address, lat: s.lat, lng: s.lng, hours: s.hours });
+  // Closed by the distributor (out of fuel, works, …): still shown, marked closed with the reason.
+  const base = (s: Station) => ({ id: s.id, name: s.name, address: s.address, lat: s.lat, lng: s.lng, hours: s.hours,
+    closed: s.service_status === 'closed', closed_note: s.service_status === 'closed' ? s.service_note : null, closed_since: s.service_status === 'closed' ? s.service_since : null });
 
   if (actor.role === 'employee') {
     const ids = ctx.db.get<{ station_ids: string | null }>('SELECT station_ids FROM employees WHERE id = ?', actor.employeeId)?.station_ids;

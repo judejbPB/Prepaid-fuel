@@ -93,6 +93,7 @@ export function NetworkMap() {
             <div className="card white">
               <h2 style={{ marginBottom: 2 }}>{sel.name}</h2>
               <div className="small muted">{sel.address ?? t('No address')}{sel.hours ? ` · ${sel.hours}` : ''}</div>
+              <ClosedNote s={sel} />
               <table className="mt"><tbody>
                 <tr><td>{t('Gallons this month')}</td><td className="r num">{gal(sel.mgal_month, 1)}</td></tr>
                 <tr><td>{t('Fuelings this month')}</td><td className="r num">{sel.fuelings_month}</td></tr>
@@ -142,8 +143,9 @@ export function CompanyMap() {
           {!stations.length && <Empty>{t('No stations on the map yet.')}</Empty>}
           {stations.map((s: any) => (
             <button key={s.id} className={`map-item${selected === s.id ? ' on' : ''}`} onClick={() => setSelected(s.id)}>
-              <div className="row between"><b>{s.name}</b>{!s.open && <span className="badge warn">{t('Closed')}</span>}</div>
+              <div className="row between"><b>{s.name}</b>{(!s.open || s.closed) && <span className="badge warn">{t('Closed')}</span>}</div>
               <div className="small muted">{s.address ?? ''}{s.hours ? ` · ${s.hours}` : ''}</div>
+              <ClosedNote s={s} />
               <div className="small" style={{ marginTop: 4 }}>{s.fuelings_30d
                 ? t('{gal} gal · {n} fueling(s) · {e} employee(s)', { gal: gal(s.mgal_30d, 1), n: s.fuelings_30d, e: s.employees_30d })
                 : <span className="muted">{t('No fuelings by your employees in 30 days')}</span>}</div>
@@ -215,6 +217,7 @@ export function FuelNearMe() {
           <div key={s.id} className={`map-item${selected === s.id ? ' on' : ''}`} onClick={() => setSelected(s.id)}>
             <div className="row between"><b>{s.name}</b>{s.km != null && <span className="small"><b>{km(s.km)}</b></span>}</div>
             <div className="small muted">{s.address ?? ''}</div>
+            <ClosedNote s={s} />
             {s.hours && <div className="small">{t('Open: {hours}', { hours: s.hours })}</div>}
             {s.my_fuelings > 0 && <div className="small muted">{t('You fueled here {n} time(s) in 90 days', { n: s.my_fuelings })}</div>}
             <button className="sm secondary" style={{ marginTop: 8 }}
@@ -224,4 +227,10 @@ export function FuelNearMe() {
       </div>
     </div>
   );
+}
+
+/** A station the distributor marked closed (out of fuel, works, …), with the reason and since when. */
+function ClosedNote({ s }: { s: any }) {
+  if (!s.closed) return null;
+  return <div className="banner bad small" style={{ marginTop: 6 }} data-testid="closed-note"><span className="grow"><b>{t('Station closed')}</b>{s.closed_note ? ` · ${s.closed_note}` : ''}{s.closed_since ? ` · ${t('since {when}', { when: when(s.closed_since) })}` : ''}</span></div>;
 }

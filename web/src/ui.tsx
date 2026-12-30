@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { PriceNotices } from './apps/prices';
+import { Inbox } from './apps/notifications';
 import { api, ApiError, cap, session, SIGNED_OUT_EVENT, type Surface } from './api';
 import { t } from './i18n';
 import { LangToggle } from './i18n/LangToggle';
@@ -109,6 +110,8 @@ const STATUS: Record<string, [string, string]> = {
   paused: ['warn', t('Paused')],
   frozen: ['bad', t('Frozen')],
   inactive: ['', t('Inactive')],
+  withdrawn: ['', t('Withdrawn')],
+  ended: ['', t('Ended')],
 };
 export const Status = ({ s }: { s: string }) => {
   const [cls, label] = STATUS[s] ?? ['', cap(s)];
@@ -320,7 +323,7 @@ export function Shell({ surface, nav, children }: { surface: Surface; nav: [stri
           <div style={{ marginTop: 8 }}><LangToggle dark /></div>
         </div>
       </nav>
-      <main className="main"><PriceNotices surface={surface} />{children}</main>
+      <main className="main"><Inbox surface={surface} /><PriceNotices surface={surface} />{children}</main>
     </div>
   );
 }

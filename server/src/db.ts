@@ -547,6 +547,7 @@ export class Db {
     // Columns added after the first release: existing databases get them on open (CREATE TABLE IF NOT EXISTS
     // leaves an existing table as it was). Station location and opening hours feed the station map.
     this.addColumns('stations', { lat: 'REAL', lng: 'REAL', hours: 'TEXT' });
+    this.addColumns('stations', { service_status: "TEXT NOT NULL DEFAULT 'open'", service_note: 'TEXT', service_since: 'TEXT' });
     // Idle sign-out for back-office sessions, and activation codes that expire.
     this.addColumns('sessions', { last_seen: 'TEXT' });
     this.addColumns('terminals', { activation_expires_at: 'TEXT' });
@@ -568,6 +569,35 @@ export class Db {
     // records how much of its fuel's set-aside it used.
     this.addColumns('allocation_lines', { grade: 'TEXT', mgal: 'INTEGER' });
     this.addColumns('redemptions', { earmark_minor: 'INTEGER NOT NULL DEFAULT 0', vehicle_desc: 'TEXT' });
+    // In-app notifications (services/notifications.ts), and a station's service status (closed / open).
+    this.raw.exec(`
+      CREATE TABLE IF NOT EXISTS notifications (
+        id INTEGER PRIMARY KEY,
+        sender TEXT NOT NULL CHECK (sender IN ('distributor','company')),
+        company_id INTEGER REFERENCES companies(id),
+        kind TEXT NOT NULL CHECK (kind IN ('announcement','promotion','station_closed','station_open','company')),
+        title TEXT NOT NULL,
+        body TEXT,
+        station_id INTEGER REFERENCES stations(id),
+        to_drivers INTEGER NOT NULL DEFAULT 0,
+        to_company_staff INTEGER NOT NULL DEFAULT 0,
+        to_stations INTEGER NOT NULL DEFAULT 0,
+        company_ids TEXT,
+        station_ids TEXT,
+        employee_ids TEXT,
+        starts_at TEXT NOT NULL DEFAULT (datetime('now')),
+        ends_at TEXT,
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','withdrawn')),
+        created_by INTEGER REFERENCES users(id),
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        withdrawn_at TEXT
+      );
+      CREATE TABLE IF NOT EXISTS notification_reads (
+        notification_id INTEGER NOT NULL REFERENCES notifications(id),
+        user_id INTEGER NOT NULL REFERENCES users(id),
+        read_at TEXT NOT NULL DEFAULT (datetime('now')),
+        PRIMARY KEY (notification_id, user_id)
+      );`);
     // Station corrections when a vehicle could not take all the fuel, approved by the station manager.
     this.raw.exec(`
       CREATE TABLE IF NOT EXISTS fuel_corrections (

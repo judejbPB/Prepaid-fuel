@@ -12,6 +12,7 @@ import * as monitor from './services/monitoring.js';
 import * as offlineLimits from './services/offline-limits.js';
 import * as prices from './services/price-changes.js';
 import * as corrections from './services/fuel-corrections.js';
+import * as notify from './services/notifications.js';
 import * as roster from './services/roster-import.js';
 import * as pilot from './services/pilot.js';
 import * as review from './services/pilot-review.js';
@@ -471,6 +472,24 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
       return offlineLimits.decideChange(ctx, req.actor, params(req), b.approve, b.note);
     });
     api.post('/api/offline-limits/changes/:id/cancel', async (req) => offlineLimits.cancelChange(ctx, req.actor, params(req)));
+    // In-app notifications: Bandari to drivers, companies and stations; a company to its own drivers.
+    const sqlTime = (v: string | null | undefined) => (v ? new Date(v).toISOString().replace('T', ' ').slice(0, 19) : null);
+    const ids = z.array(z.number().int().positive()).max(5000).nullable().optional();
+    api.get('/api/notifications/inbox', async (req) => notify.inbox(ctx, req.actor));
+    api.post('/api/notifications/read-all', async (req) => notify.markRead(ctx, req.actor, 'all'));
+    api.post('/api/notifications/:id/read', async (req) => notify.markRead(ctx, req.actor, params(req)));
+    api.get('/api/notifications/sent', async (req) => notify.sent(ctx, req.actor));
+    api.post('/api/notifications', async (req) => {
+      const b = body(z.object({
+        kind: z.enum(notify.KINDS), title: z.string().max(120), body: z.string().max(1000).optional(),
+        stationId: z.number().int().positive().nullable().optional(),
+        toDrivers: z.boolean().optional(), toCompanyStaff: z.boolean().optional(), toStations: z.boolean().optional(),
+        companyIds: ids, stationIds: ids, employeeIds: ids,
+        startsAt: z.string().datetime({ offset: true }).nullable().optional(), endsAt: z.string().datetime({ offset: true }).nullable().optional(),
+      }), req);
+      return notify.send(ctx, req.actor, { ...b, startsAt: sqlTime(b.startsAt), endsAt: sqlTime(b.endsAt) });
+    });
+    api.post('/api/notifications/:id/withdraw', async (req) => notify.withdraw(ctx, req.actor, params(req)));
     // Station fuel corrections: the vehicle could not take all the fuel. Asked by the attendant, authorized by the
     // station manager (on the terminal with their login and password, or from the manager view).
     api.get('/api/corrections', async (req) =>
