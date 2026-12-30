@@ -196,6 +196,12 @@ push, so no cost per message; `server/src/services/notifications.ts`).
   not told about that station.
 - **Client companies** (Corporate → *Messages to drivers*) write to all their drivers or chosen ones.
 - Each person marks notices *Got it*; the sender sees how many read it and can withdraw a notice.
+- **Terminal alerts:** when a station terminal has not checked in for 30 minutes during an open shift,
+  Bandari (top of the console) and that station's manager are alerted; it clears by itself with a
+  "back online" notice when the terminal reconnects (`server/src/services/terminal-alerts.ts`). Drivers are
+  not told automatically, since a quiet terminal usually means the internet is down while the station keeps
+  selling offline: Bandari calls the station and, if it is really closed, tells drivers in one click (and
+  reopens it the same way).
 
 ### Fuel corrections (vehicle could not take all the fuel)
 When a tank fills before the amount approved and the fueling was confirmed for more than went in, the

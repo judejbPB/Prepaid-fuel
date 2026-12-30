@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { NavLink, useNavigate } from 'react-router-dom';
 import { PriceNotices } from './apps/prices';
 import { Inbox } from './apps/notifications';
+import { TerminalAlerts } from './apps/terminal-alerts';
 import { api, ApiError, cap, session, SIGNED_OUT_EVENT, type Surface } from './api';
 import { t } from './i18n';
 import { LangToggle } from './i18n/LangToggle';
@@ -323,7 +324,7 @@ export function Shell({ surface, nav, children }: { surface: Surface; nav: [stri
           <div style={{ marginTop: 8 }}><LangToggle dark /></div>
         </div>
       </nav>
-      <main className="main"><Inbox surface={surface} /><PriceNotices surface={surface} />{children}</main>
+      <main className="main">{(surface === 'distributor' || surface === 'station') && <TerminalAlerts surface={surface} />}<Inbox surface={surface} /><PriceNotices surface={surface} />{children}</main>
     </div>
   );
 }

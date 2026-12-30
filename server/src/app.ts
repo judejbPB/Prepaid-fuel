@@ -13,6 +13,7 @@ import * as offlineLimits from './services/offline-limits.js';
 import * as prices from './services/price-changes.js';
 import * as corrections from './services/fuel-corrections.js';
 import * as notify from './services/notifications.js';
+import * as termAlerts from './services/terminal-alerts.js';
 import * as roster from './services/roster-import.js';
 import * as pilot from './services/pilot.js';
 import * as review from './services/pilot-review.js';
@@ -172,6 +173,8 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
     api.addHook('preHandler', auth);
     // A price change scheduled for a time that has come applies before the request reads any price.
     api.addHook('preHandler', async (req) => { try { prices.applyDue(ctx); } catch (err) { req.log.error(err, 'price change apply failed'); } });
+    // Terminal alerts are checked at most once a minute (also on serverless hosts, where no timer runs).
+    api.addHook('preHandler', async (req) => { try { termAlerts.checkTerminals(ctx); } catch (err) { req.log.error(err, 'terminal alert check failed'); } });
 
     api.get('/api/me', async (req) => {
       const a = req.actor;
@@ -475,6 +478,7 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
     // In-app notifications: Bandari to drivers, companies and stations; a company to its own drivers.
     const sqlTime = (v: string | null | undefined) => (v ? new Date(v).toISOString().replace('T', ' ').slice(0, 19) : null);
     const ids = z.array(z.number().int().positive()).max(5000).nullable().optional();
+    api.get('/api/terminal-alerts', async (req) => termAlerts.listAlerts(ctx, req.actor));
     api.get('/api/notifications/inbox', async (req) => notify.inbox(ctx, req.actor));
     api.post('/api/notifications/read-all', async (req) => notify.markRead(ctx, req.actor, 'all'));
     api.post('/api/notifications/:id/read', async (req) => notify.markRead(ctx, req.actor, params(req)));

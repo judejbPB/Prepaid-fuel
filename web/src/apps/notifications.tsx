@@ -129,12 +129,15 @@ const Check = ({ label, value, set, testid }: { label: string; value: boolean; s
   </label>
 );
 
-function DistributorCompose({ kind: initial, onClose, onDone }: { kind: Kind; onClose: () => void; onDone: () => void }) {
+export function DistributorCompose({ kind: initial, stationId: initialStation, onClose, onDone }: { kind: Kind; stationId?: number; onClose: () => void; onDone: () => void }) {
   const d = api('distributor');
   const companies = useLoad<any[]>(() => d.get('/api/companies'), []);
   const stations = useLoad<any[]>(() => d.get('/api/stations'), []);
   const [kind, setKind] = useState<Kind>(initial);
   const [stationId, setStationId] = useState<number | ''>('');
+  // Opened from a terminal alert: the station is chosen once the list has loaded.
+  const [preset, setPreset] = useState(initialStation);
+  if (preset && stations.data) { setPreset(undefined); setTimeout(() => pickStation(preset), 0); }
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [drivers, setDrivers] = useState(true);

@@ -8,6 +8,7 @@ import { purgeExpired } from './security.js';
 import { createUser } from './services/admin.js';
 import { runRecurring } from './services/allocation.js';
 import { applyDue as applyDuePrices } from './services/price-changes.js';
+import { checkTerminals } from './services/terminal-alerts.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const env = process.env;
@@ -72,7 +73,10 @@ setInterval(() => {
   }
 }, 60 * 60 * 1000).unref();
 // Scheduled price changes apply on time even when nobody is using the app (requests also apply them first).
-setInterval(() => { try { applyDuePrices(ctx); } catch (err) { app.log.error(err, 'price change apply failed'); } }, 60 * 1000).unref();
+setInterval(() => {
+  try { applyDuePrices(ctx); } catch (err) { app.log.error(err, 'price change apply failed'); }
+  try { checkTerminals(ctx); } catch (err) { app.log.error(err, 'terminal alert check failed'); }
+}, 60 * 1000).unref();
 
 if (backupDir) {
   const backup = () => {
