@@ -5,7 +5,7 @@ export const fr: Record<string, string> = {
   'Change terminal': 'Changer de terminal',
   'Manager sign-in (no terminal on this device)': 'Connexion gérant (sans terminal sur cet appareil)',
   'Terminal activated': 'Terminal activé',
-  'ALFA Station · powered by BOUSOL': 'ALFA Station · propulsé par BOUSOL',
+  'ALFA Station · powered by BOUSOL': 'ALFA Station · technologie BOUSOL',
   'Activate this terminal': 'Activer ce terminal',
   'Each station runs one approved Android phone or tablet. Enter the one-time activation code from the distributor.':
     'Chaque station fonctionne avec un seul appareil Android agréé (téléphone ou tablette). Saisissez le code d’activation à usage unique fourni par le distributeur.',

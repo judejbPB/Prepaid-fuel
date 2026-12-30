@@ -4,7 +4,7 @@ export const fr: Record<string, string> = {
   'ALFA Wallet': 'ALFA Wallet',
   'ALFA is a prepaid fuel service run by the fuel distributor, built on the BOUSOL platform. Your employer gives you fuel money in ALFA Wallet; you spend it at partner stations.':
     'ALFA est un service de carburant prépayé exploité par le distributeur de carburant, sur la plateforme BOUSOL. Votre employeur vous attribue un montant carburant dans ALFA Wallet ; vous le dépensez dans les stations partenaires.',
-  'ALFA · powered by BOUSOL': 'ALFA · propulsé par BOUSOL',
+  'ALFA · powered by BOUSOL': 'ALFA · technologie BOUSOL',
   'Allow the install': 'Autorisez l’installation',
   'An identifier for the phone your wallet is tied to, so a stolen password alone cannot spend your money.':
     'Un identifiant du téléphone auquel votre portefeuille est lié, pour qu’un mot de passe volé ne suffise pas à dépenser votre argent.',
