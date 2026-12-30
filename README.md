@@ -186,6 +186,16 @@ the company roster and the station's offline pack show what each fuel can spend.
 Premium diesel is a third fuel with its own contract price per company (Distributor → prices). Older databases
 are upgraded on start. Station monthly sales (station performance) still count premium diesel with diesel.
 
+### Fuel corrections (vehicle could not take all the fuel)
+When a tank fills before the amount approved and the fueling was confirmed for more than went in, the
+attendant taps *Did not all go in?* on the fueling (within 24 hours) and enters the gallons that actually
+went in and why. The **station manager authorizes it**: on the terminal by typing their own login and
+password (supervisor override, same lockout as sign-in), or later from the manager view. The attendant can
+never approve their own correction. Once approved, the difference goes back to the driver's wallet (and to
+the fuel's set-aside), the shift's recorded totals drop by it so the pump meter reconciles, and settlement
+deducts it from what the station is owed. A shift cannot close while a correction waits
+(`server/src/services/fuel-corrections.ts`).
+
 ### Fuel price changes
 Bandari changes the price per gallon of one fuel for every company at once, or for chosen companies
 (Distributor → *Fuel prices*): either **to a new price** or **up or down by an amount**, which keeps each

@@ -165,6 +165,15 @@ export function decide(ctx: Ctx, actor: Actor, id: number, approve: boolean, not
 
 /** Reversal approved: station clearing -> employee available, on the same lots that were charged. */
 function reverseRedemption(ctx: Ctx, actor: Actor, redemptionId: number, amount: number, exceptionId: number) {
+  return refundFueling(ctx, actor.userId, redemptionId, amount, `Exception #${exceptionId}`);
+}
+
+/**
+ * Gives money back to the driver from a completed fueling (a refunded dispute, or a station correction when
+ * the vehicle could not take all the fuel): station clearing -> the driver's wallet, on the lots that were
+ * charged, and back to the fuel's set-aside. Settlement deducts it from what the station is owed.
+ */
+export function refundFueling(ctx: Ctx, actorId: number | null, redemptionId: number, amount: number, memo: string) {
   const red = ctx.db.get('SELECT * FROM redemptions WHERE id = ?', redemptionId);
   const reversedAlready = ctx.db.get(
     `SELECT COALESCE(SUM(jl.debit), 0) AS m FROM journal_entries je JOIN journal_lines jl ON jl.entry_id = je.id
@@ -189,7 +198,7 @@ function reverseRedemption(ctx: Ctx, actor: Actor, redemptionId: number, amount:
   }
   const entryId = ctx.ledger.post({
     kind: 'reversal_approved', refType: 'redemption', refId: redemptionId, companyId: red.company_id,
-    memo: `Exception #${exceptionId}`, createdBy: actor.userId, lines,
+    memo, createdBy: actorId, lines,
   });
   // Money refunded from a fueling paid out of a fuel's set-aside goes back to that set-aside.
   const back = Math.min(amount, red.earmark_minor ?? 0);

@@ -11,6 +11,7 @@ import * as settlement from './services/settlement.js';
 import * as monitor from './services/monitoring.js';
 import * as offlineLimits from './services/offline-limits.js';
 import * as prices from './services/price-changes.js';
+import * as corrections from './services/fuel-corrections.js';
 import * as roster from './services/roster-import.js';
 import * as pilot from './services/pilot.js';
 import * as review from './services/pilot-review.js';
@@ -470,6 +471,22 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
       return offlineLimits.decideChange(ctx, req.actor, params(req), b.approve, b.note);
     });
     api.post('/api/offline-limits/changes/:id/cancel', async (req) => offlineLimits.cancelChange(ctx, req.actor, params(req)));
+    // Station fuel corrections: the vehicle could not take all the fuel. Asked by the attendant, authorized by the
+    // station manager (on the terminal with their login and password, or from the manager view).
+    api.get('/api/corrections', async (req) =>
+      corrections.listCorrections(ctx, req.actor, z.object({ status: z.enum(['pending', 'applied', 'rejected', 'cancelled']).optional() }).parse(req.query).status));
+    api.post('/api/redemptions/:id/correction', async (req) => {
+      const b = body(z.object({
+        gallons: z.number().min(0).max(100_000), reason: z.string().max(500),
+        supervisor: z.object({ login: z.string().min(1).max(100), password: z.string().min(1).max(200) }).nullable().optional(),
+      }), req);
+      return corrections.requestCorrection(ctx, req.actor, params(req), b, req.ip);
+    });
+    api.post('/api/corrections/:id/decide', async (req) => {
+      const b = body(z.object({ approve: z.boolean(), note: z.string().max(500).optional() }), req);
+      return corrections.decideCorrection(ctx, req.actor, params(req), b.approve, b.note);
+    });
+    api.post('/api/corrections/:id/cancel', async (req) => corrections.cancelCorrection(ctx, req.actor, params(req)));
     // Fuel price changes (Bandari): many companies at once, approved by a second person, applied now or at a set time.
     api.get('/api/prices', async (req) => prices.overview(ctx, req.actor));
     const priceInput = z.object({

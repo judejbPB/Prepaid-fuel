@@ -1,3 +1,4 @@
+import { shiftCorrections } from './fuel-corrections.js';
 import { randomBytes, randomInt } from 'node:crypto';
 import { requireRole, type Actor } from '../auth.js';
 import type { Ctx } from '../context.js';
@@ -61,6 +62,11 @@ function shiftDigitalTotals(ctx: Ctx, shiftId: number) {
     gallons[r.grade] = Number(r.m);
     amounts[r.grade] = Number(r.a);
   }
+  // Fuel that did not go in (station corrections approved by the manager) is not counted.
+  for (const [g, c] of Object.entries(shiftCorrections(ctx, shiftId))) {
+    gallons[g] = (gallons[g] ?? 0) - c.mgal;
+    amounts[g] = (amounts[g] ?? 0) - c.minor;
+  }
   return { gallons, amounts };
 }
 
@@ -84,6 +90,9 @@ export function closeShift(
       "SELECT COUNT(*) AS n FROM redemptions WHERE shift_id = ? AND status IN ('pending','approved')", shift.id,
     ).n;
     if (inFlight > 0) throw conflict('in_flight', 'Complete or cancel open redemption requests before closing');
+    if (ctx.db.get("SELECT 1 FROM fuel_corrections WHERE shift_id = ? AND status = 'pending'", shift.id)) {
+      throw conflict('corrections_pending', 'A fuel correction is waiting for the manager. Have it approved or cancel it before closing.');
+    }
 
     const digital = shiftDigitalTotals(ctx, shift.id);
     const pump: Record<string, number> = {};
@@ -138,6 +147,10 @@ function expireStale(ctx: Ctx) {
   ctx.db.run("UPDATE redemptions SET status = 'expired' WHERE status = 'pending' AND expires_at < datetime('now')");
 }
 
+/** A station correction on the fueling (the vehicle could not take all the fuel): waiting or applied. */
+const CORRECTION = `(SELECT json_object('id', fc.id, 'status', fc.status, 'mgal_after', fc.mgal_after, 'refund_minor', fc.refund_minor, 'reason', fc.reason)
+  FROM fuel_corrections fc WHERE fc.redemption_id = r.id AND fc.status IN ('pending','applied')) AS correction_json`;
+
 /** The settlement a completed fueling is in (prepared, approved or paid), for "reconciled" on the receipt. */
 const SETTLEMENT_STATUS = `(SELECT ss.status FROM settlement_items si JOIN station_settlements ss ON ss.id = si.settlement_id
   WHERE si.redemption_id = r.id AND si.kind = 'sale' AND si.status = 'included' AND si.active = 1) AS settlement_status`;
@@ -146,16 +159,17 @@ export function getRedemption(ctx: Ctx, id: number) {
   expireStale(ctx);
   const r = ctx.db.get(
     `SELECT r.*, s.name AS station_name, e.name AS employee_name, c.name AS company_name, u.name AS attendant_name,
-            ${SETTLEMENT_STATUS}
+            ${SETTLEMENT_STATUS}, ${CORRECTION}
        FROM redemptions r JOIN stations s ON s.id = r.station_id JOIN users u ON u.id = r.attendant_id
        LEFT JOIN employees e ON e.id = r.employee_id LEFT JOIN companies c ON c.id = r.company_id
       WHERE r.id = ?`,
     id,
   );
   if (!r) throw notFound('Redemption');
-  const { challenge_nonce, prev_nonce, ...rest } = r;
+  const { challenge_nonce, prev_nonce, correction_json, ...rest } = r;
   return {
     ...rest,
+    correction: correction_json ? JSON.parse(correction_json) : null,
     // Only an open request exposes its challenge; it is shown as the terminal QR.
     challenge: r.status === 'pending'
       ? encodeChallenge({ c: r.code, n: challenge_nonce, s: r.station_name, i: r.station_id, p: r.pump, g: r.grade, a: r.requested_minor, q: r.requested_mgal })
@@ -433,10 +447,10 @@ export function listRedemptions(ctx: Ctx, filter: { shiftId?: number; employeeId
   if (filter.stationId) { where.push('r.station_id = ?'); params.push(filter.stationId); }
   return ctx.db.all(
     `SELECT r.*, s.name AS station_name, e.name AS employee_name, c.name AS company_name,
-            ${SETTLEMENT_STATUS}
+            ${SETTLEMENT_STATUS}, ${CORRECTION}
        FROM redemptions r JOIN stations s ON s.id = r.station_id
        LEFT JOIN employees e ON e.id = r.employee_id LEFT JOIN companies c ON c.id = r.company_id
       ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY r.id DESC LIMIT ${filter.limit ?? 100}`,
     ...params,
-  );
+  ).map(({ correction_json, ...r }) => ({ ...r, correction: correction_json ? JSON.parse(correction_json) : null }));
 }

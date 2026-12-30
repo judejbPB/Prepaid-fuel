@@ -12,6 +12,7 @@ import {
   refreshLocalRequest, syncAndRefresh, type OfflinePack,
 } from '../station-offline';
 import { PriceNotices } from './prices';
+import { CorrectionBadge, CorrectionModal, CorrectionsPanel, correctable } from './corrections';
 import { RateCard } from '../feedback';
 import { Authed, BrandLogo, Empty, Kpi, PageHead, Shell, Status, useAction, useLoad, useLogout, useMe } from '../ui';
 import { ExceptionsPanel } from './shared';
@@ -109,6 +110,7 @@ function Terminal() {
   const [data, setData] = useState<any>(() => { try { return JSON.parse(localStorage.getItem(STATE_CACHE) ?? 'null'); } catch { return null; } });
   const [active, setActive] = useState<any>(() => offlineStore.activeRequest());
   const [closing, setClosing] = useState(false);
+  const [correcting, setCorrecting] = useState<any>(null);
   const [pack, setPack] = useState<OfflinePack | null>(() => offlineStore.pack());
   const [queued, setQueued] = useState(() => offlineStore.queue().length);
   const { busy, run } = useAction();
@@ -212,12 +214,14 @@ function Terminal() {
                 <tr key={r.id}><td className="small">{when(r.created_at)}</td><td>{t('Pump {n}', { n: r.pump })}</td><td>{cap(r.grade)}</td>
                   <td className="r num">{r.charged_minor != null ? money(r.charged_minor) : r.requested_minor != null ? money(r.requested_minor) : `${gal(r.requested_mgal, 1)} gal`}</td>
                   <td className="r num small muted">{r.dispensed_mgal != null ? `${gal(r.dispensed_mgal, 2)} gal` : ''}</td><td>{r.employee_name ?? '—'}</td>
-                  <td className="r">{r.offline ? <span className="badge info" style={{ marginRight: 6 }}>{t('Offline')}</span> : null}<Status s={r.status} /></td></tr>
+                  <td className="r">{r.offline ? <span className="badge info" style={{ marginRight: 6 }}>{t('Offline')}</span> : null}<CorrectionBadge c={r.correction} /><Status s={r.status} />
+                    {online && correctable(r) && <button className="sm ghost" style={{ marginLeft: 6 }} onClick={() => setCorrecting(r)} data-testid="correct">{t('Did not all go in?')}</button>}</td></tr>
               ))}
             </tbody></table>
             {!data?.redemptions?.length && !pendingSales.length && <Empty>{t('No requests yet this shift.')}</Empty>}
           </div>
         )}
+        {correcting && <CorrectionModal r={correcting} onClose={() => setCorrecting(null)} onDone={() => { setCorrecting(null); reload(); }} />}
       </div>
     </div>
   );
@@ -469,6 +473,7 @@ function ManagerOverview({ data, shifts }: { data: any; shifts: any[] | undefine
         </div>
         <ExceptionsPanel surface="station" />
       </div>
+      <div className="mt"><CorrectionsPanel /></div>
       <div className="card white mt table-wrap">
         <h2>{t('Recent redemptions')}</h2>
         <table>

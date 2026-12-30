@@ -76,6 +76,27 @@ export interface TwoStepHooks {
   required: (role: Role) => boolean;
 }
 
+/**
+ * A station manager authorizes something on the attendant's terminal by typing their own login and password
+ * (supervisor override). Same lockout as signing in; the manager must belong to that station.
+ */
+export function verifySupervisor(db: Db, input: { login: string; password: string }, stationId: number, ip = 'unknown') {
+  const name = input.login.trim().toLowerCase();
+  const accountKey = `login:${name}`;
+  assertNotLocked(db, [accountKey, `ip:${ip}`]);
+  const user = db.get("SELECT * FROM users WHERE login = ? AND status = 'active'", name);
+  const ok = user ? verifySecret(input.password, user.password_hash) : (verifySecret(input.password, dummyHash ??= hashSecret('x')), false);
+  if (!ok) {
+    recordFailure(db, accountKey, RULES.login);
+    recordFailure(db, `ip:${ip}`, RULES.loginIp);
+    db.audit(null, 'supervisor.failed', 'user', user?.id ?? null, { login: name, ip });
+    throw new AppError(401, 'bad_credentials', 'Invalid login or password');
+  }
+  if (user.role !== 'st_manager' || user.station_id !== stationId) throw forbidden('Only this station’s manager can authorize this');
+  clearFailures(db, accountKey);
+  return user as { id: number; name: string };
+}
+
 export function login(
   db: Db,
   input: { login: string; password: string; deviceId?: string; terminalKey?: string; ip?: string },

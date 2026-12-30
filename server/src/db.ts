@@ -568,6 +568,26 @@ export class Db {
     // records how much of its fuel's set-aside it used.
     this.addColumns('allocation_lines', { grade: 'TEXT', mgal: 'INTEGER' });
     this.addColumns('redemptions', { earmark_minor: 'INTEGER NOT NULL DEFAULT 0', vehicle_desc: 'TEXT' });
+    // Station corrections when a vehicle could not take all the fuel, approved by the station manager.
+    this.raw.exec(`
+      CREATE TABLE IF NOT EXISTS fuel_corrections (
+        id INTEGER PRIMARY KEY,
+        redemption_id INTEGER NOT NULL REFERENCES redemptions(id),
+        station_id INTEGER NOT NULL REFERENCES stations(id),
+        shift_id INTEGER REFERENCES shifts(id),
+        mgal_before INTEGER NOT NULL,
+        mgal_after INTEGER NOT NULL CHECK (mgal_after >= 0),
+        refund_minor INTEGER NOT NULL CHECK (refund_minor > 0),
+        reason TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','applied','rejected','cancelled')),
+        requested_by INTEGER REFERENCES users(id),
+        decided_by INTEGER REFERENCES users(id),
+        decided_at TEXT,
+        decision_note TEXT,
+        entry_id INTEGER,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS fuel_corrections_open ON fuel_corrections (redemption_id) WHERE status IN ('pending','applied');`);
     // Fuel price changes for many companies at once (services/price-changes.ts).
     this.raw.exec(`
       CREATE TABLE IF NOT EXISTS price_changes (
