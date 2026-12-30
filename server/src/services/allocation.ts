@@ -2,12 +2,34 @@ import { COMPANY, DISTRIBUTOR, requireCompany, requireRole, type Actor } from '.
 import type { Ctx } from '../context.js';
 import { badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { acct, type Line } from '../ledger.js';
-import { nowIso, toMinor } from '../units.js';
+import { addEarmark } from '../earmarks.js';
+import { GRADES, nowIso, toMgal, toMinor, valueOf } from '../units.js';
 
-/** One employee's allocation, in currency (e.g. 5000.00 HTG). */
+/**
+ * One employee's allocation: an amount in currency (e.g. 5000.00 HTG) for any fuel, or for one fuel (`grade`)
+ * either as an amount or as gallons. Gallons are valued at the company's contract price for that fuel when the
+ * batch is prepared; that money is set aside for that fuel in the driver's wallet.
+ */
 export interface BatchLineInput {
   employeeId: number;
-  amount: number;
+  amount?: number | null;
+  grade?: string | null;
+  gallons?: number | null;
+}
+
+/** HTG value and gallons of one line (gallons need a fuel and its contract price). */
+function lineValue(ctx: Ctx, companyId: number, line: BatchLineInput) {
+  const grade = line.grade ?? null;
+  if (grade && !GRADES.includes(grade as any)) throw badRequest('bad_grade', 'Only diesel, premium diesel and gasoline are sold');
+  if (line.gallons != null) {
+    if (!grade) throw badRequest('gallons_need_fuel', 'Choose the fuel for an allocation in gallons');
+    const contract = ctx.db.get('SELECT price_minor FROM contracts WHERE company_id = ? AND grade = ? AND active = 1', companyId, grade);
+    if (!contract) throw conflict('no_contract', `No ${grade} price for this company yet`);
+    const mgal = toMgal(line.gallons);
+    if (mgal <= 0) throw badRequest('bad_amount', 'Amounts must be positive');
+    return { amount: valueOf(mgal, contract.price_minor), grade, mgal };
+  }
+  return { amount: toMinor(line.amount ?? 0), grade, mgal: null };
 }
 
 export function getBatch(ctx: Ctx, id: number) {
@@ -64,7 +86,7 @@ export function createBatch(
     ).id;
     const seen = new Set<number>();
     for (const line of input.lines) {
-      const amount = toMinor(line.amount);
+      const { amount, grade, mgal } = lineValue(ctx, input.companyId, line);
       if (amount <= 0) throw badRequest('bad_amount', 'Amounts must be positive');
       const emp = ctx.db.get('SELECT * FROM employees WHERE id = ?', line.employeeId);
       if (!emp || emp.company_id !== input.companyId) throw badRequest('bad_employee', `Employee ${line.employeeId} not in company`);
@@ -73,8 +95,8 @@ export function createBatch(
       seen.add(line.employeeId);
       const held = dupes.has(emp.phone);
       ctx.db.run(
-        'INSERT INTO allocation_lines (batch_id, employee_id, amount_minor, status, hold_reason) VALUES (?,?,?,?,?)',
-        id, line.employeeId, amount, held ? 'held' : 'ready', held ? 'Duplicate phone number' : null,
+        'INSERT INTO allocation_lines (batch_id, employee_id, amount_minor, grade, mgal, status, hold_reason) VALUES (?,?,?,?,?,?,?)',
+        id, line.employeeId, amount, grade, mgal, held ? 'held' : 'ready', held ? 'Duplicate phone number' : null,
       );
     }
     ctx.db.audit(actor?.userId ?? null, 'batch.create', 'batch', id, { title: input.title, lines: input.lines.length });
@@ -116,6 +138,7 @@ function postBatch(ctx: Ctx, batchId: number, actorId: number | null) {
     createdBy: actorId,
     lines,
   });
+  for (const l of ready) if (l.grade) addEarmark(ctx, l.employee_id, l.grade, l.amount_minor);
   ctx.db.run("UPDATE allocation_lines SET status = 'posted' WHERE batch_id = ? AND status = 'ready'", batchId);
   ctx.db.run(
     "UPDATE allocation_batches SET status = 'posted', entry_id = ?, posted_at = ? WHERE id = ?",
@@ -195,7 +218,10 @@ export function makeRecurring(ctx: Ctx, actor: Actor, batchId: number, dayOfMont
   if (dayOfMonth < 1 || dayOfMonth > 28) throw badRequest('bad_day', 'Day of month must be 1–28');
   const template = b.lines
     .filter((l: any) => l.status === 'posted')
-    .map((l: any) => ({ employeeId: l.employee_id, amount: l.amount_minor / 100 }));
+    // A line in gallons repeats in gallons (valued at each run's price); others repeat the amount.
+    .map((l: any) => (l.mgal != null
+      ? { employeeId: l.employee_id, grade: l.grade, gallons: l.mgal / 1000 }
+      : { employeeId: l.employee_id, amount: l.amount_minor / 100, grade: l.grade ?? null }));
   const period = new Date().toISOString().slice(0, 7);
   const id = ctx.db.run(
     `INSERT INTO recurring_allocations (company_id, title, template_json, day_of_month, last_period, source_batch_id)
@@ -241,7 +267,8 @@ export function runRecurring(ctx: Ctx, actor: Actor | null, now = new Date()) {
     if (actor?.role === 'co_approver' && actor.companyId !== r.company_id) continue;
     const template: BatchLineInput[] = JSON.parse(r.template_json);
     const unallocated = ctx.ledger.spendable(acct.unallocated(r.company_id));
-    const need = template.reduce((sum, l) => sum + toMinor(l.amount), 0);
+    let need = 0;
+    try { need = template.reduce((sum, l) => sum + lineValue(ctx, r.company_id, l).amount, 0); } catch { need = Infinity; }
     if (unallocated < need) {
       ctx.db.run(
         "UPDATE recurring_allocations SET status = 'paused', pause_reason = ? WHERE id = ?",

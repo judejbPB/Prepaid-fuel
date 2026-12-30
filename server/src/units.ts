@@ -1,5 +1,8 @@
-export const GRADES = ['diesel', 'gasoline'] as const;
+export const GRADES = ['diesel', 'premium_diesel', 'gasoline'] as const;
 export type Grade = (typeof GRADES)[number];
+/** Grades in a station's own monthly sales (station performance): premium diesel is counted with diesel. */
+export const ACTUAL_GRADES = ['diesel', 'gasoline'] as const;
+export type ActualGrade = (typeof ACTUAL_GRADES)[number];
 
 /** Gallons (decimal) -> milligallons (integer). */
 export const toMgal = (gal: number) => Math.round(gal * 1000);

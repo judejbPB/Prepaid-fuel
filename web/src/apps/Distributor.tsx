@@ -1,7 +1,7 @@
 import { auditAction, auditDetails, auditEntity } from '../auditLabels';
 import { useState } from 'react';
 import { Link, Route, Routes } from 'react-router-dom';
-import { api, cap, date, gal, money, when } from '../api';
+import { api, cap, date, gal, money, when, FUELS } from '../api';
 import { Authed, Empty, Kpi, Modal, PageHead, Shell, Status, roleLabel, useAction, useLoad, useMe } from '../ui';
 import { SageExport } from './accounting';
 import { FuelAlerts } from './alerts';
@@ -400,7 +400,7 @@ export function NetworkModal({ modal, stations, companies, onClose, onDone }: { 
         {modal.kind === 'company' && <label>{t('Allocation batches above this amount (HTG) need a second approver')}<input type="number" placeholder="500000" onChange={set('threshold')} /></label>}
         {modal.kind === 'station' && <label>{t('Address')}<input onChange={set('address')} /></label>}
         {modal.kind === 'price' && <>
-          <label>{t('Grade')}<select value={f.grade} onChange={set('grade')}><option value="diesel">{cap('diesel')}</option><option value="gasoline">{cap('gasoline')}</option></select></label>
+          <label>{t('Grade')}<select value={f.grade} onChange={set('grade')}>{FUELS.map((g) => <option key={g} value={g}>{cap(g)}</option>)}</select></label>
           <label>{t('Price per gallon (HTG)')}<input type="number" step="0.01" onChange={set('price')} /></label>
           <p className="small muted">{t('Applies to fuelings approved from now on. Balances are in HTG and are not affected.')}</p>
         </>}

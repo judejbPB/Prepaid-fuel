@@ -3,7 +3,7 @@ import { CompanyUsage } from './usage';
 import { CompanyMap } from './station-map';
 import { useMemo, useState } from 'react';
 import { Route, Routes, useNavigate } from 'react-router-dom';
-import { api, cap, date, gal, money, when } from '../api';
+import { api, cap, date, gal, money, when, FUELS } from '../api';
 import { Authed, Empty, Kpi, Modal, PageHead, Shell, Status, useAction, useLoad, useMe } from '../ui';
 import { NewFundingModal } from './Distributor';
 import { RefundsTable } from './finance';
@@ -122,7 +122,7 @@ function Allocations() {
                 <thead><tr><th>{t('Employee')}</th><th>{t('Dept')}</th><th className="r">{t('Amount')}</th><th>{t('Status')}</th><th></th></tr></thead>
                 <tbody>
                   {b.lines.map((l: any) => (
-                    <tr key={l.id}><td><b>{l.employee_name}</b></td><td>{l.dept}</td><td className="r num"><b>{money(l.amount_minor)}</b></td>
+                    <tr key={l.id}><td><b>{l.employee_name}</b></td><td>{l.dept}</td><td className="r num"><b>{money(l.amount_minor)}</b>{(l.grade || l.mgal != null) && <div className="small muted">{l.mgal != null ? `${gal(l.mgal, 1)} gal ` : ''}{l.grade ? cap(l.grade) : ''}</div>}</td>
                       <td><Status s={l.status === 'posted' ? 'posted' : l.status} />{l.hold_reason && <span className="small muted"> {l.hold_reason}</span>}</td>
                       <td className="r">{l.status === 'held' && approver && b.status !== 'posted' && b.status !== 'rejected' && (
                         <button className="sm secondary" disabled={busy} onClick={() => act(`/api/batch-lines/${l.id}/release`, t('Record released into batch'))}>{t('Verified — release')}</button>
@@ -175,45 +175,92 @@ function Allocations() {
         </tbody></table>
         {!data.recurring.length && <Empty>{t('Recurring monthly benefits pause automatically when the funded balance is too low.')}</Empty>}
       </div>
-      {building && <BatchBuilder onClose={() => setBuilding(false)} onDone={() => { setBuilding(false); reload(); }} />}
+      {building && <BatchBuilder contracts={data.contracts} onClose={() => setBuilding(false)} onDone={() => { setBuilding(false); reload(); }} />}
     </>
   );
 }
 
-function BatchBuilder({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+type Unit = 'htg' | 'gal';
+interface BatchRow { on: boolean; amount: string; grade: string; unit: Unit }
+
+/**
+ * A batch of allocations. Each line is for any fuel (an amount in HTG) or for one fuel: diesel, premium diesel or
+ * gasoline, in HTG or in gallons. Gallons are valued at the company's contract price for that fuel, and money for
+ * one fuel can only be spent on that fuel.
+ */
+function BatchBuilder({ contracts, onClose, onDone }: { contracts: any[]; onClose: () => void; onDone: () => void }) {
   const me = useMe();
   const employees = useLoad(() => c.get(`/api/companies/${me.companyId}/employees`), []);
   const [title, setTitle] = useState(t('Monthly fuel benefit'));
-  const [rows, setRows] = useState<Record<number, { on: boolean; amount: string }>>({});
-  const [bulk, setBulk] = useState('5000');
+  const [rows, setRows] = useState<Record<number, BatchRow>>({});
+  const [bulk, setBulk] = useState<Omit<BatchRow, 'on'>>({ amount: '5000', grade: '', unit: 'htg' });
   const { busy, run } = useAction();
   const active = (employees.data ?? []).filter((e: any) => e.status === 'active');
-  const row = (id: number) => rows[id] ?? { on: false, amount: bulk };
-  const setRow = (id: number, patch: any) => setRows({ ...rows, [id]: { ...row(id), ...patch } });
-  const lines = useMemo(() => active.filter((e: any) => row(e.id).on).map((e: any) => ({ employeeId: e.id, amount: Number(row(e.id).amount) })), [rows, active]);
-  const total = lines.reduce((s: number, l: any) => s + (l.amount || 0), 0);
-  const submit = async () => {
-    if (await run(() => c.post('/api/batches', { companyId: me.companyId, title, lines }), t('Draft batch created'))) onDone();
+  const priced = FUELS.filter((g) => contracts.some((k: any) => k.grade === g));
+  const price = (g: string) => contracts.find((k: any) => k.grade === g)?.price_minor as number | undefined;
+  const row = (id: number): BatchRow => rows[id] ?? { on: false, ...bulk };
+  const setRow = (id: number, patch: Partial<BatchRow>) => {
+    const next = { ...row(id), ...patch };
+    if (!next.grade) next.unit = 'htg'; // gallons need a fuel
+    setRows({ ...rows, [id]: next });
   };
+  const lines = useMemo(() => active.filter((e: any) => row(e.id).on).map((e: any) => {
+    const r = row(e.id);
+    const n = Number(r.amount);
+    return r.unit === 'gal'
+      ? { employeeId: e.id, grade: r.grade, gallons: n, value: price(r.grade) ? Math.round(n * price(r.grade)!) : 0 }
+      : { employeeId: e.id, grade: r.grade || null, amount: n, value: Math.round(n * 100) };
+  }), [rows, active, bulk]);
+  const total = lines.reduce((s: number, l: any) => s + (l.value || 0), 0);
+  const gallonsByFuel = FUELS.map((g) => [g, lines.filter((l: any) => l.grade === g && l.gallons).reduce((s: number, l: any) => s + l.gallons, 0)] as const).filter(([, n]) => n > 0);
+  const submit = async () => {
+    const body = { companyId: me.companyId, title, lines: lines.map(({ value, ...l }: any) => l) };
+    if (await run(() => c.post('/api/batches', body), t('Draft batch created'))) onDone();
+  };
+  const fuelSelect = (value: string, onChange: (g: string) => void, label?: string) => (
+    <select value={value} aria-label={label ?? t('Fuel')} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{t('Any fuel')}</option>
+      {priced.map((g) => <option key={g} value={g}>{cap(g)}</option>)}
+    </select>
+  );
+  const unitSelect = (value: Unit, grade: string, onChange: (u: Unit) => void) => (
+    <select value={value} aria-label={t('Unit')} disabled={!grade} onChange={(e) => onChange(e.target.value as Unit)}>
+      <option value="htg">HTG</option>
+      <option value="gal">gal</option>
+    </select>
+  );
   return (
     <Modal title={t('New allocation batch')} onClose={onClose}>
       <div className="stack">
         <label>{t('Title')}<input value={title} onChange={(e) => setTitle(e.target.value)} /></label>
-        <div className="row"><label style={{ flex: 1 }}>{t('Default amount (HTG)')}<input type="number" value={bulk} onChange={(e) => setBulk(e.target.value)} /></label>
-          <button className="sm secondary" style={{ alignSelf: 'flex-end' }} onClick={() => setRows(Object.fromEntries(active.map((e: any) => [e.id, { on: true, amount: bulk }])))}>{t('Select all')}</button></div>
+        <div className="row" style={{ flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
+          <label style={{ flex: '1 1 140px' }}>{t('Fuel')}{fuelSelect(bulk.grade, (g) => setBulk({ ...bulk, grade: g, unit: g ? bulk.unit : 'htg' }), t('Default fuel'))}</label>
+          <label style={{ flex: '1 1 110px' }}>{t('Default quantity')}<input type="number" min="0" step="0.01" value={bulk.amount} onChange={(e) => setBulk({ ...bulk, amount: e.target.value })} /></label>
+          <label style={{ flex: '0 1 110px' }}>{t('Unit')}{unitSelect(bulk.unit, bulk.grade, (u) => setBulk({ ...bulk, unit: u }))}</label>
+          <button className="sm secondary" onClick={() => setRows(Object.fromEntries(active.map((e: any) => [e.id, { on: true, ...bulk }])))}>{t('Select all')}</button>
+        </div>
         <div style={{ maxHeight: 340, overflow: 'auto' }}>
           <table><tbody>
-            {active.map((e: any) => (
-              <tr key={e.id}>
-                <td><input type="checkbox" style={{ width: 'auto' }} checked={row(e.id).on} onChange={(ev) => setRow(e.id, { on: ev.target.checked })} /></td>
-                <td>{e.name}<div className="small muted">{e.dept}{e.duplicate_phone ? t(' · shares phone (will be held)') : ''}</div></td>
-                <td style={{ width: 130 }}><input type="number" step="0.01" value={row(e.id).amount} onChange={(ev) => setRow(e.id, { amount: ev.target.value })} /></td>
-              </tr>
-            ))}
+            {active.map((e: any) => {
+              const r = row(e.id);
+              return (
+                <tr key={e.id}>
+                  <td><input type="checkbox" style={{ width: 'auto' }} checked={r.on} onChange={(ev) => setRow(e.id, { on: ev.target.checked })} /></td>
+                  <td>{e.name}<div className="small muted">{e.dept}{e.duplicate_phone ? t(' · shares phone (will be held)') : ''}</div></td>
+                  <td style={{ width: 170 }}>{fuelSelect(r.grade, (g) => setRow(e.id, { grade: g }))}</td>
+                  <td style={{ width: 96 }}><input type="number" min="0" step="0.01" aria-label={t('Quantity')} value={r.amount} onChange={(ev) => setRow(e.id, { amount: ev.target.value })} /></td>
+                  <td style={{ width: 84 }}>{unitSelect(r.unit, r.grade, (u) => setRow(e.id, { unit: u }))}</td>
+                </tr>
+              );
+            })}
           </tbody></table>
         </div>
-        <p className="small muted">{t('{n} employees', { n: lines.length })} · {money(Math.round(total * 100))}. {t('Each employee spends it within their restrictions (fuel type, stations, limits). Nothing moves until the batch is posted.')}</p>
-        <button disabled={busy || !lines.length || lines.some((l: any) => !(l.amount > 0))} onClick={submit}>{t('Save draft')}</button>
+        <p className="small muted">
+          {t('{n} employees', { n: lines.length })} · {money(total)}
+          {gallonsByFuel.map(([g, n]) => ` · ${n.toLocaleString()} gal ${cap(g)}`).join('')}.{' '}
+          {t('Gallons are valued at your contract price for that fuel. Money given for one fuel can only be used for that fuel; "Any fuel" can be used for any. Each employee also stays within their restrictions. Nothing moves until the batch is posted.')}
+        </p>
+        <button disabled={busy || !lines.length || lines.some((l: any) => !(l.value > 0))} onClick={submit}>{t('Save draft')}</button>
       </div>
     </Modal>
   );
@@ -262,7 +309,8 @@ function Employees() {
               <tr key={e.id}>
                 <td><b>{e.name}</b></td><td>{e.dept}</td>
                 <td className="mono">{e.phone} {!!e.duplicate_phone && <span className="badge warn">{t('Duplicate')}</span>}</td>
-                <td className="r num">{money(e.available_minor)}{e.reserved_minor > 0 && <div className="small muted">{t('{amount} reserved', { amount: money(e.reserved_minor) })}</div>}</td>
+                <td className="r num">{money(e.available_minor)}{e.reserved_minor > 0 && <div className="small muted">{t('{amount} reserved', { amount: money(e.reserved_minor) })}</div>}
+                  {Object.entries(e.earmarks ?? {}).map(([g, m]: any) => <div key={g} className="small muted">{t('{amount} for {fuel}', { amount: money(m), fuel: cap(g) })}</div>)}</td>
                 <td style={{ maxWidth: 260 }}><RulesChips r={e.restrictions} /></td>
                 <td className="small">{e.has_pin ? t('Phone secured') : t('Not set up')}{e.pin_locked ? t(' · locked') : ''}{e.device_bound ? t(' · phone bound') : ''}</td>
                 <td><Status s={e.status} /></td>

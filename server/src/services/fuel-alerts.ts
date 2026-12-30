@@ -14,7 +14,7 @@ import type { Ctx } from '../context.js';
 import { conflict, notFound } from '../errors.js';
 
 export const RULES = {
-  largeFillMgal: { gasoline: 25_000, diesel: 60_000 },
+  largeFillMgal: { gasoline: 25_000, diesel: 60_000, premium_diesel: 60_000 },
   repeatWithinMinutes: 60,
   dailyVolumeMgal: 60_000,
   nightFromHour: 23,
@@ -39,7 +39,7 @@ const minutesBetween = (a: string, b: string) => Math.abs(Date.parse(a.replace('
 
 interface Sale {
   id: number; code: string; employee_id: number; company_id: number; station_id: number; terminal_id: number; attendant_id: number;
-  grade: 'diesel' | 'gasoline'; dispensed_mgal: number; charged_minor: number; offline: number; completed_at: string;
+  grade: 'diesel' | 'premium_diesel' | 'gasoline'; dispensed_mgal: number; charged_minor: number; offline: number; completed_at: string;
 }
 
 interface NewAlert {

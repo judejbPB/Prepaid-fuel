@@ -62,7 +62,7 @@ const SalesInput = z.object({
   from: DATE, to: DATE,
   group_by: z.enum(['none', 'company', 'station', 'grade', 'day', 'month', 'employee', 'attendant']),
   company_id: z.number().int().nullable().optional(), station_id: z.number().int().nullable().optional(),
-  grade: z.enum(['diesel', 'gasoline']).nullable().optional(),
+  grade: z.enum(['diesel', 'premium_diesel', 'gasoline']).nullable().optional(),
   limit: z.number().int().min(1).max(50).nullable().optional(),
 });
 const PeriodInput = z.object({ from: DATE, to: DATE, company_id: z.number().int().nullable().optional(), station_id: z.number().int().nullable().optional() });
@@ -190,7 +190,7 @@ export const TOOLS: Anthropic.Beta.BetaTool[] = [
       properties: {
         ...PERIOD_PROPS,
         group_by: { type: 'string', enum: ['none', 'company', 'station', 'grade', 'day', 'month', 'employee', 'attendant'] },
-        grade: { type: ['string', 'null'], enum: ['diesel', 'gasoline', null] },
+        grade: { type: ['string', 'null'], enum: ['diesel', 'premium_diesel', 'gasoline', null] },
         limit: { type: ['integer', 'null'], description: 'Max rows (default 31), e.g. 5 for a top 5' },
       },
       required: ['from', 'to', 'group_by', 'company_id', 'station_id', 'grade', 'limit'],

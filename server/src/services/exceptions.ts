@@ -1,3 +1,4 @@
+import { addEarmark, clampEarmarks } from '../earmarks.js';
 import { DISTRIBUTOR, requireRole, type Actor } from '../auth.js';
 import type { Ctx } from '../context.js';
 import { badRequest, conflict, forbidden, notFound } from '../errors.js';
@@ -186,16 +187,23 @@ function reverseRedemption(ctx: Ctx, actor: Actor, redemptionId: number, amount:
       { account: acct.available(red.employee_id), unit: c.unit, lotId: c.lot_id, credit: take },
     );
   }
-  return ctx.ledger.post({
+  const entryId = ctx.ledger.post({
     kind: 'reversal_approved', refType: 'redemption', refId: redemptionId, companyId: red.company_id,
     memo: `Exception #${exceptionId}`, createdBy: actor.userId, lines,
   });
+  // Money refunded from a fueling paid out of a fuel's set-aside goes back to that set-aside.
+  const back = Math.min(amount, red.earmark_minor ?? 0);
+  if (back > 0) {
+    addEarmark(ctx, red.employee_id, red.grade, back);
+    ctx.db.run('UPDATE redemptions SET earmark_minor = earmark_minor - ? WHERE id = ?', back, red.id);
+  }
+  return entryId;
 }
 
 function returnToCompany(ctx: Ctx, actor: Actor, p: Extract<Proposal, { action: 'return_to_company' }>, exceptionId: number) {
   const emp = ctx.db.get('SELECT * FROM employees WHERE id = ?', p.employeeId);
   const picks = ctx.ledger.pickFifo(acct.available(emp.id), toMinor(p.amount));
-  return ctx.ledger.post({
+  const entryId = ctx.ledger.post({
     kind: 'adjustment', refType: 'employee', refId: emp.id, companyId: emp.company_id,
     memo: `Exception #${exceptionId}: ${p.note}`, createdBy: actor.userId,
     lines: picks.flatMap((pk) => [
@@ -203,4 +211,6 @@ function returnToCompany(ctx: Ctx, actor: Actor, p: Extract<Proposal, { action: 
       { account: acct.unallocated(emp.company_id), unit: pk.currency, lotId: pk.lotId, credit: pk.amount },
     ]),
   });
+  clampEarmarks(ctx, emp.id);
+  return entryId;
 }

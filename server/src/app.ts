@@ -47,8 +47,9 @@ declare module 'fastify' {
   }
 }
 
-const grade = z.enum(['diesel', 'gasoline']);
+const grade = z.enum(['diesel', 'premium_diesel', 'gasoline']);
 const money = z.number().positive().max(1e10);
+const vtext = z.string().max(120).nullable().optional();
 const id = z.coerce.number().int().positive();
 // Size limits on every list and map in a request (with the 1 MB body limit) keep validation cheap.
 const fewKeys = (max: number) => (o: Record<string, unknown>) => Object.keys(o).length <= max;
@@ -410,8 +411,10 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
     api.post('/api/employees/:id/restrictions', async (req) => {
       const cap = z.number().positive().max(1e9).nullable();
       const b = body(z.object({
-        grades: z.array(grade).max(2).nullable(), stationIds: z.array(id).max(500).nullable(),
+        grades: z.array(grade).max(3).nullable(), stationIds: z.array(id).max(500).nullable(),
         perFill: cap, daily: cap, monthly: cap, plate: z.string().max(20).nullable(),
+        perFillGal: cap.optional(), dailyGal: cap.optional(), monthlyGal: cap.optional(),
+        vehicle: z.object({ type: vtext, model: vtext, color: vtext, description: vtext }).partial().nullable().optional(),
       }), req);
       return restrictions.setRules(ctx, req.actor, params(req), b);
     });
@@ -491,7 +494,9 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
     api.post('/api/batches', async (req) =>
       alloc.createBatch(ctx, req.actor, body(z.object({
         companyId: id, title: z.string().min(2),
-        lines: z.array(z.object({ employeeId: id, amount: money })).min(1).max(5000),
+        lines: z.array(z.object({
+          employeeId: id, amount: money.nullable().optional(), grade: grade.nullable().optional(), gallons: z.number().positive().max(100_000).nullable().optional(),
+        }).refine((l) => (l.amount != null) !== (l.gallons != null), 'Give either an amount or gallons')).min(1).max(5000),
       }), req)));
     api.post('/api/batches/:id/submit', async (req) => alloc.submitBatch(ctx, req.actor, params(req)));
     api.post('/api/batches/:id/approve', async (req) => alloc.approveBatch(ctx, req.actor, params(req)));

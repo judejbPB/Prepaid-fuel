@@ -5,7 +5,7 @@
 import { DISTRIBUTOR, requireRole, type Actor } from '../auth.js';
 import type { Ctx } from '../context.js';
 import { badRequest, forbidden, notFound } from '../errors.js';
-import { GRADES, type Grade } from '../units.js';
+import { ACTUAL_GRADES as GRADES, type ActualGrade as Grade } from '../units.js';
 import { parseAmount, parseCsv } from './bank.js';
 
 const TZ = 'America/Port-au-Prince';
@@ -96,7 +96,7 @@ export function parseMonth(raw: string): string | null {
 }
 const parseGrade = (raw: string): Grade | null => {
   const s = norm(raw);
-  if (/^(diesel|gasoil|gas-oil|gazole)/.test(s)) return 'diesel';
+  if (/^(diesel|gasoil|gas-oil|gazole|premium diesel|diesel premium)/.test(s)) return 'diesel';
   if (/^(gasoline|gazoline|essence|gaz|petrol|premium|regular)/.test(s)) return 'gasoline';
   return null;
 };

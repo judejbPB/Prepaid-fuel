@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS companies (
 CREATE TABLE IF NOT EXISTS contracts (
   id INTEGER PRIMARY KEY,
   company_id INTEGER NOT NULL REFERENCES companies(id),
-  grade TEXT NOT NULL CHECK (grade IN ('diesel','gasoline')),
+  grade TEXT NOT NULL CHECK (grade IN ('diesel','premium_diesel','gasoline')),
   price_minor INTEGER NOT NULL CHECK (price_minor > 0),
   currency TEXT NOT NULL DEFAULT 'HTG',
   active INTEGER NOT NULL DEFAULT 1,
@@ -356,7 +356,7 @@ CREATE TABLE IF NOT EXISTS redemptions (
   shift_id INTEGER NOT NULL REFERENCES shifts(id),
   attendant_id INTEGER NOT NULL REFERENCES users(id),
   pump INTEGER NOT NULL,
-  grade TEXT NOT NULL CHECK (grade IN ('diesel','gasoline')),
+  grade TEXT NOT NULL CHECK (grade IN ('diesel','premium_diesel','gasoline')),
   -- The attendant asks for either a quantity (gallons) or an amount (HTG); the other is derived
   -- at approval from the employee's company contract price, which is then locked.
   requested_mgal INTEGER CHECK (requested_mgal > 0),
@@ -557,8 +557,24 @@ export class Db {
     this.addColumns('employees', {
       allowed_grades: 'TEXT', station_ids: 'TEXT', per_fill_cap_minor: 'INTEGER', daily_cap_minor: 'INTEGER',
       monthly_cap_minor: 'INTEGER', vehicle_plate: 'TEXT',
+      // Gallon caps (thousandths of a gallon), alongside the HTG caps: whichever is reached first applies.
+      per_fill_cap_mgal: 'INTEGER', daily_cap_mgal: 'INTEGER', monthly_cap_mgal: 'INTEGER',
+      // The driver's vehicle, shown to the attendant with the plate: type (pickup, car, truck...), make and model,
+      // color and a short description.
+      vehicle_type: 'TEXT', vehicle_model: 'TEXT', vehicle_color: 'TEXT', vehicle_description: 'TEXT',
     });
     this.addColumns('companies', { require_plate: 'INTEGER NOT NULL DEFAULT 0' });
+    // Allocation for one fuel (earmarks.ts): the line's fuel and, when given in gallons, the gallons; each fueling
+    // records how much of its fuel's set-aside it used.
+    this.addColumns('allocation_lines', { grade: 'TEXT', mgal: 'INTEGER' });
+    this.addColumns('redemptions', { earmark_minor: 'INTEGER NOT NULL DEFAULT 0', vehicle_desc: 'TEXT' });
+    this.raw.exec(`
+      CREATE TABLE IF NOT EXISTS fuel_earmarks (
+        employee_id INTEGER NOT NULL REFERENCES employees(id),
+        grade TEXT NOT NULL,
+        remaining_minor INTEGER NOT NULL CHECK (remaining_minor >= 0),
+        PRIMARY KEY (employee_id, grade)
+      );`);
     this.addColumns('redemptions', { vehicle_plate: 'TEXT' });
     // Terminal health for the console: last contact, the offline queue it reported, its offline pack.
     this.addColumns('terminals', {
@@ -566,6 +582,9 @@ export class Db {
       pack_at: 'TEXT', pack_valid_until: 'TEXT', last_sync_at: 'TEXT', pack_limits_json: 'TEXT',
     });
     this.allowExceptionKind('offline_restriction');
+    // Premium diesel, sold at its own contract price (databases from before it keep the two-grade CHECK until rebuilt).
+    this.widenCheck('contracts', "grade IN ('diesel','gasoline')", "grade IN ('diesel','premium_diesel','gasoline')");
+    this.widenCheck('redemptions', "grade IN ('diesel','gasoline')", "grade IN ('diesel','premium_diesel','gasoline')");
     this.addColumns('users', { totp_secret: 'TEXT', totp_pending: 'TEXT', totp_enabled_at: 'TEXT', totp_last_step: 'INTEGER' });
     this.raw.exec(`
       CREATE TABLE IF NOT EXISTS recovery_codes (
@@ -591,17 +610,31 @@ export class Db {
   private allowExceptionKind(kind: string) {
     const row = this.raw.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'exceptions'").get() as { sql: string };
     if (row.sql.includes(`'${kind}'`)) return;
-    const created = row.sql
-      .replace(/^CREATE TABLE (IF NOT EXISTS )?"?exceptions"?/, 'CREATE TABLE exceptions_rebuilt')
-      .replace(/'offline_rejected'\)/, `'offline_rejected','${kind}')`);
+    const created = row.sql.replace(/'offline_rejected'\)/, `'offline_rejected','${kind}')`);
     if (!created.includes(`'${kind}'`)) throw new Error('Cannot add exception kind: unexpected table definition');
+    this.rebuild('exceptions', created);
+  }
+
+  /** Replaces one CHECK expression in a table created before it was widened. */
+  private widenCheck(table: string, from: string, to: string) {
+    const row = this.raw.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as { sql: string };
+    if (!row.sql.includes(from)) return;
+    this.rebuild(table, row.sql.replace(from, to));
+  }
+
+  /** Rebuilds a table from a new definition with the same columns and rows (ids kept, so references hold). */
+  private rebuild(table: string, definition: string) {
+    const created = definition.replace(new RegExp(`^CREATE TABLE (IF NOT EXISTS )?"?${table}"?`), `CREATE TABLE ${table}_rebuilt`);
+    if (!created.startsWith(`CREATE TABLE ${table}_rebuilt`)) throw new Error(`Cannot rebuild ${table}: unexpected table definition`);
+    const indexes = (this.raw.prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL").all(table) as { sql: string }[]).map((r) => r.sql);
     this.raw.exec('PRAGMA foreign_keys = OFF');
     try {
       this.raw.exec('BEGIN');
       this.raw.exec(created);
-      this.raw.exec('INSERT INTO exceptions_rebuilt SELECT * FROM exceptions');
-      this.raw.exec('DROP TABLE exceptions');
-      this.raw.exec('ALTER TABLE exceptions_rebuilt RENAME TO exceptions');
+      this.raw.exec(`INSERT INTO ${table}_rebuilt SELECT * FROM ${table}`);
+      this.raw.exec(`DROP TABLE ${table}`);
+      this.raw.exec(`ALTER TABLE ${table}_rebuilt RENAME TO ${table}`);
+      for (const sql of indexes) this.raw.exec(sql);
       this.raw.exec('COMMIT');
     } catch (err) {
       this.raw.exec('ROLLBACK');

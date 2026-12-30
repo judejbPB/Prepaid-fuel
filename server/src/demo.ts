@@ -59,6 +59,7 @@ export function seedDemo(ctx: Ctx) {
   const companies = ['Entreprise A', 'Entreprise B', 'Entreprise C'].map((name) => {
     const c = admin.createCompany(ctx, null, { name, approvalThreshold: 200_000 });
     admin.setContractPrice(ctx, null, { companyId: c.id, grade: 'diesel', priceMinor: 66500 });
+    admin.setContractPrice(ctx, null, { companyId: c.id, grade: 'premium_diesel', priceMinor: 69500 });
     admin.setContractPrice(ctx, null, { companyId: c.id, grade: 'gasoline', priceMinor: 57000 });
     return c;
   });

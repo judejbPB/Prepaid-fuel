@@ -157,8 +157,10 @@ example, give a poorly connected station more room, or turn offline off for a st
   still posted (the fuel is in the tank). It also opens an `offline_restriction` exception for review.
 
 ### Driver restrictions
-A company approver sets, per driver (Employees → *Restrictions*): the fuel types allowed, the stations
-allowed, caps per fill-up, per day and per month (HTG, Haiti calendar), and the vehicle plate. A company can
+A company approver sets, per driver (Employees → *Restrictions*): the fuel types allowed (diesel, premium
+diesel, gasoline), the stations allowed, caps per fill-up, per day and per month (Haiti calendar) in HTG, in
+gallons or both (whichever is reached first applies), and the vehicle: plate, type, make and model, color and a
+short description. A company can
 also require a plate for every driver. The rules are checked:
 
 - **online**, when the station submits the phone's approval: a refused fueling never reserves money;
@@ -167,9 +169,22 @@ also require a plate for every driver. The rules are checked:
 - **at sync**, again on the server. A sale that broke a rule changed after the download is still posted (the
   fuel is in the tank) and opens an `offline_restriction` exception for review.
 
-The attendant sees the plate before fueling, and it is stored on each fueling and its receipt. The driver's
+The attendant sees the plate and the vehicle before fueling, and it is stored on each fueling and its receipt. The driver's
 phone shows the rules and what is left today and this month, and refuses to sign a request it knows breaks
 them. Every change is in the audit log with the rules before and after.
+
+### Allocation by fuel (HTG or gallons)
+Each line of an allocation batch is for **any fuel** (an amount in HTG) or for **one fuel** (diesel, premium
+diesel or gasoline), as an amount or as **gallons**. Gallons are valued at the company's contract price for that
+fuel when the batch is prepared (a recurring benefit in gallons is revalued at each month's price). The money
+goes into the driver's wallet as usual and is **set aside for that fuel** (`server/src/earmarks.ts`): a fueling
+can use the driver's any-fuel balance and its own fuel's set-aside, never another fuel's. The ledger is
+unchanged; set-asides only limit how the wallet balance is spent, are given back when less is dispensed, on a
+cancel or a refunded dispute, and shrink to fit when money is returned to the company or expires. The wallet,
+the company roster and the station's offline pack show what each fuel can spend.
+
+Premium diesel is a third fuel with its own contract price per company (Distributor → prices). Older databases
+are upgraded on start. Station monthly sales (station performance) still count premium diesel with diesel.
 
 ### Station settlement
 What Bandari owes each station for the fuel drivers redeemed there is settled in its own record

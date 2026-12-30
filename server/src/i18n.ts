@@ -56,9 +56,9 @@ const STATUS: Record<string, [string, string]> = {
 const status = (s: string, g: Gender) => STATUS[s]?.[g === 'm' ? 0 : 1] ?? s;
 
 /** Fuel grades with their French article. */
-const GRADE: Record<string, string> = { diesel: 'le diesel', gasoline: 'la gazoline' };
+const GRADE: Record<string, string> = { diesel: 'le diesel', premium_diesel: 'le diesel premium', gasoline: 'la gazoline' };
 const gradeWithArticle = (g: string) => GRADE[g] ?? g;
-const gradeName = (g: string) => (g === 'gasoline' ? 'gazoline' : g);
+const gradeName = (g: string) => (g === 'gasoline' ? 'gazoline' : g === 'premium_diesel' ? 'diesel premium' : g);
 
 const ROLE: Record<string, string> = {
   dist_admin: 'administrateur du distributeur',
@@ -172,6 +172,9 @@ const EXACT: Record<string, string> = {
 
   // admin.ts
   'Only diesel and gasoline are sold': 'Seuls le diesel et la gazoline sont vendus',
+  'Part of this balance is set aside for another fuel by the company': 'Une partie de ce solde est réservée par l’entreprise à un autre carburant',
+  'Choose the fuel for an allocation in gallons': 'Choisissez le carburant pour une allocation en gallons',
+  'Only diesel, premium diesel and gasoline are sold': 'Seuls le diesel, le diesel premium et la gazoline sont vendus',
   'Price must be positive': 'Le prix doit être positif',
   'Create employees through the employee roster': 'Créez les employés depuis l’écran Employés de l’entreprise',
   'Company required': 'Veuillez sélectionner une entreprise',
@@ -395,6 +398,7 @@ const RULES: Rule[] = [
   // redemption.ts
   [/^Wrong PIN \((-?\d+) tries left\)\. Ask the employee to try again\.$/,
     (n) => `Code PIN incorrect (${n} ${Number(n) > 1 ? 'essais restants' : 'essai restant'}). Demandez à l’employé de réessayer.`],
+  [/^No (\w+) price for this company yet$/, (g) => `Pas encore de prix pour ${gradeWithArticle(g)} pour cette entreprise`],
   [/^Your company has no (\w+) price yet$/, (g) => `Votre entreprise n’a pas encore de prix pour ${gradeWithArticle(g)}`],
 
   // settlement.ts

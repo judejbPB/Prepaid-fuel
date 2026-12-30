@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, cap, gal, money } from '../api';
+import { api, cap, gal, money, FUELS } from '../api';
 import { ChartCard, compact, HBars, LineChart, SplitBar, StatTile } from '../charts';
 import { lang, locale, t } from '../i18n';
 import { PageHead, useLoad } from '../ui';
@@ -76,8 +76,8 @@ export function ReportsDashboard() {
     from: shortDate(data.period.from), to: shortDate(data.period.to), pfrom: shortDate(data.period.previous.from), pto: shortDate(data.period.previous.to),
   }) : '';
   const lines = (r: any) => [t('{gal} gal', { gal: gal(r.mgal, 1) }), t('{n} fueling(s)', { n: r.fuelings })];
-  const gradeParts = data ? (['diesel', 'gasoline'] as const).map((g, i) => ({
-    name: cap(g), value: data.by_grade.find((x: any) => x.name === g)?.minor ?? 0, slot: (i + 1) as 1 | 2,
+  const gradeParts = data ? FUELS.map((g, i) => ({
+    name: cap(g), value: data.by_grade.find((x: any) => x.name === g)?.minor ?? 0, slot: (i + 1) as 1 | 2 | 3,
   })) : [];
 
   return (
