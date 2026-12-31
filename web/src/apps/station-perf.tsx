@@ -43,9 +43,10 @@ export function StationPerformance({ surface }: { surface: Surface }) {
   const client = useMemo(() => api(surface), [surface]);
   const [params, setParams] = useSearchParams();
   const stationId = params.get('station') ?? '';
-  const setStationId = (id: string) => setParams(id ? { station: id } : {}, { replace: true });
+  const setStationId = (id: string) => { const p = new URLSearchParams(params); if (id) p.set('station', id); else p.delete('station'); setParams(p, { replace: true }); };
   const [months, setMonths] = useState(12);
-  const [grade, setGrade] = useState('');
+  const grade = params.get('grade') ?? '';
+  const setGrade = (g: string) => { const p = new URLSearchParams(params); if (g) p.set('grade', g); else p.delete('grade'); setParams(p, { replace: true }); };
   const [editing, setEditing] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [busy, setBusy] = useState(false);

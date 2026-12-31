@@ -19,6 +19,7 @@ import { Authed, BrandLogo, Empty, Kpi, PageHead, Shell, Status, useAction, useL
 import { ExceptionsPanel } from './shared';
 import { StationPerformance } from './station-perf';
 import { MyStationMap } from './station-map';
+import { FuelingDetail, FuelingsPage, ManagerDashboard, ShiftDetail, ShiftsPage, managerBadges } from './station-manager';
 import { Route, Routes } from 'react-router-dom';
 
 const s = api('station');
@@ -445,50 +446,21 @@ function Manager() {
   const { data } = useLoad(() => s.get(`/api/stations/${me.stationId}/overview`), [], 15000);
   const shifts = useLoad(() => s.get('/api/shifts'), [], 15000);
   return (
-    <Shell surface="station" nav={[['/station', t('Station overview')], ['/station/performance', t('Station performance')], ['/station/map', t('My station on the map')]]}>
+    <Shell surface="station" badges={managerBadges(me.stationId!)} nav={[
+      ['/station', t('Dashboard')],
+      { label: t('Activity'), items: [['/station/fuelings', t('Fuelings')], ['/station/shifts', t('Shifts')]] },
+      { label: t('Reports'), items: [['/station/performance', t('Station performance')], ['/station/map', t('My station on the map')]] },
+    ]}>
       <Routes>
         <Route path="performance" element={<StationPerformance surface="station" />} />
         <Route path="map" element={<MyStationMap />} />
-        <Route path="*" element={<ManagerOverview data={data} shifts={shifts.data} />} />
+        <Route path="fuelings" element={<FuelingsPage />} />
+        <Route path="fuelings/:id" element={<FuelingDetail />} />
+        <Route path="shifts" element={<ShiftsPage shifts={shifts.data} />} />
+        <Route path="shifts/:id" element={<ShiftDetail />} />
+        <Route path="*" element={<ManagerDashboard data={data} shifts={shifts.data} />} />
       </Routes>
     </Shell>
   );
 }
 
-function ManagerOverview({ data, shifts }: { data: any; shifts: any[] | undefined }) {
-  const me = useMe();
-  return (
-    <>
-      <PageHead eyebrow={t('Station manager · {station}', { station: me.station?.name ?? '' })} title={t('Fuel counts only after the employee confirms')} />
-      <div className="grid g2">
-        <div className="card white">
-          <h2>{t('Terminal')}</h2>
-          {data?.terminal ? <p>{data.terminal.label} <Status s={data.terminal.status} /> {data.terminal.activated ? <span className="small muted">· {t('device activated')}</span> : <span className="small muted">· {t('awaiting activation')}</span>}</p> : <Empty>{t('No terminal registered.')}</Empty>}
-          <h2 className="mt">{t('Recent shifts')}</h2>
-          <table><tbody>
-            {shifts?.slice(0, 8).map((sh: any) => (
-              <tr key={sh.id}><td>#{sh.id}</td><td>{sh.attendant_name}</td><td className="small">{when(sh.opened_at)}</td>
-                <td className="r num small">{sh.variance_minor != null ? t('{amount} · {gallons} gal var.', { amount: money(sh.variance_minor), gallons: gal(sh.variance_mgal, 1) }) : ''}</td><td className="r"><Status s={sh.status} /></td></tr>
-            ))}
-          </tbody></table>
-        </div>
-        <ExceptionsPanel surface="station" />
-      </div>
-      <div className="mt"><CorrectionsPanel /></div>
-      <div className="card white mt table-wrap">
-        <h2>{t('Recent redemptions')}</h2>
-        <table>
-          <thead><tr><th>{t('When')}</th><th>{t('Pump')}</th><th>{t('Fuel')}</th><th className="r">{t('Amount')}</th><th className="r">{t('Gallons')}</th><th>{t('Employee')}</th><th>{t('Company')}</th><th>{t('Status')}</th></tr></thead>
-          <tbody>
-            {data?.redemptions.map((r: any) => (
-              <tr key={r.id}><td className="small">{when(r.created_at)}</td><td>{r.pump}</td><td>{cap(r.grade)}</td>
-                <td className="r num">{r.charged_minor != null ? money(r.charged_minor) : '—'}</td><td className="r num">{r.dispensed_mgal != null ? gal(r.dispensed_mgal, 2) : '—'}</td>
-                <td>{r.employee_name ?? '—'}</td><td>{r.company_name ?? '—'}</td><td><Status s={r.status} /></td></tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="mt"><ReportsAssistant surface="station" embedded /></div>
-    </>
-  );
-}

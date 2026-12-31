@@ -1,6 +1,6 @@
 import { shiftCorrections } from './fuel-corrections.js';
 import { randomBytes, randomInt } from 'node:crypto';
-import { requireRole, type Actor } from '../auth.js';
+import { DISTRIBUTOR, requireRole, type Actor } from '../auth.js';
 import type { Ctx } from '../context.js';
 import { AppError, badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { acct, type Line } from '../ledger.js';
@@ -436,6 +436,23 @@ export function cancelRequest(ctx: Ctx, actor: Actor, id: number) {
     ctx.db.audit(actor.userId, 'redemption.cancel', 'redemption', id);
     return getRedemption(ctx, id);
   });
+}
+
+/** One shift for its station's manager (or Bandari): totals per fuel (live while open) and its fuelings. */
+export function shiftDetail(ctx: Ctx, actor: Actor, id: number) {
+  const shift = ctx.db.get(
+    `SELECT s.*, st.name AS station_name, u.name AS attendant_name, t.label AS terminal_label
+       FROM shifts s JOIN stations st ON st.id = s.station_id JOIN users u ON u.id = s.attendant_id JOIN terminals t ON t.id = s.terminal_id
+      WHERE s.id = ?`, id);
+  if (!shift || (!DISTRIBUTOR.includes(actor.role) && shift.station_id !== actor.stationId)) throw notFound('Shift');
+  const { digital_json, pump_json, pos_json, ...rest } = shift;
+  return {
+    ...rest,
+    digital: digital_json ? JSON.parse(digital_json) : shiftDigitalTotals(ctx, id),
+    pump: pump_json ? JSON.parse(pump_json) : null,
+    pos: pos_json ? JSON.parse(pos_json) : null,
+    redemptions: listRedemptions(ctx, { shiftId: id, limit: 500 }),
+  };
 }
 
 export function listRedemptions(ctx: Ctx, filter: { shiftId?: number; employeeId?: number; stationId?: number; limit?: number }) {

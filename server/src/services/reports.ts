@@ -8,7 +8,9 @@ import { listBatches, listRecurring } from './allocation.js';
 import { listExceptions } from './exceptions.js';
 import { listFunding } from './funding.js';
 import { listRedemptions } from './redemption.js';
-import { describe as describeRules } from '../restrictions.js';
+import { describe as describeRules, localDay } from '../restrictions.js';
+
+const sqlDate = (s: string) => new Date(s.replace(' ', 'T') + (s.includes('Z') ? '' : 'Z'));
 
 /** Sum of credits minus debits (minor units) of accounts matching a LIKE pattern, optionally for one company's lots. */
 export function sumAccounts(ctx: Ctx, pattern: string, companyId?: number) {
@@ -202,5 +204,104 @@ export function stationOverview(ctx: Ctx, actor: Actor, stationId: number) {
     terminal: ctx.db.get("SELECT id, label, status, activation_code IS NULL AND device_key_hash IS NOT NULL AS activated FROM terminals WHERE station_id = ? AND status != 'retired'", stationId),
     redemptions: listRedemptions(ctx, { stationId, limit: 50 }),
     exceptions: listExceptions(ctx, actor).filter((e) => e.station_id === stationId),
+    today: stationToday(ctx, stationId),
+    attention: {
+      shifts: n("SELECT COUNT(*) AS n FROM shifts WHERE station_id = ? AND status IN ('closed','held')"),
+      open_shifts: n("SELECT COUNT(*) AS n FROM shifts WHERE station_id = ? AND status = 'open'"),
+      corrections: n("SELECT COUNT(*) AS n FROM fuel_corrections fc JOIN redemptions r ON r.id = fc.redemption_id WHERE r.station_id = ? AND fc.status = 'pending'"),
+      exceptions: n("SELECT COUNT(*) AS n FROM exceptions WHERE station_id = ? AND status IN ('open','proposed')"),
+      terminals: n('SELECT COUNT(*) AS n FROM terminal_alerts a JOIN terminals t ON t.id = a.terminal_id WHERE t.station_id = ? AND a.resolved_at IS NULL'),
+    },
   };
+  function n(sql: string) { return Number(ctx.db.get(sql, stationId).n); }
+}
+
+/** What a completed fueling finally counts for: fuel that did not go in (applied correction) is taken off. */
+export const netFueling = (r: any) => {
+  const applied = r.correction?.status === 'applied';
+  return { minor: (r.charged_minor ?? 0) - (applied ? r.correction.refund_minor ?? 0 : 0), mgal: applied ? r.correction.mgal_after : r.dispensed_mgal ?? 0 };
+};
+
+/** Completed fuelings at a station, optionally for one local (Haiti) day, fuel or company. */
+export function stationFuelings(ctx: Ctx, actor: Actor, stationId: number, f: { day?: string; grade?: string; companyId?: number } = {}) {
+  if (!DISTRIBUTOR.includes(actor.role) && actor.stationId !== stationId) throw forbidden();
+  return listRedemptions(ctx, { stationId, limit: 2000 }).filter((r: any) => r.status === 'completed'
+    && (!f.day || localDay(sqlDate(r.completed_at ?? r.created_at)) === f.day)
+    && (!f.grade || r.grade === f.grade) && (!f.companyId || r.company_id === f.companyId));
+}
+
+const hourFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Port-au-Prince', hour: '2-digit', hourCycle: 'h23' });
+export const SALES_PERIODS = [1, 7, 30, 90] as const;
+
+/**
+ * Completed sales over the last `days` local days (1 = today), net of applied corrections: by fuel, by station,
+ * by company and a trend (by hour for today, otherwise by day, with empty days kept so the line is honest).
+ * A station manager only ever gets their own station.
+ */
+export function salesSummary(ctx: Ctx, actor: Actor, opts: { days: number; stationId?: number }) {
+  const stationId = DISTRIBUTOR.includes(actor.role) ? opts.stationId : actor.stationId ?? -1;
+  if (!DISTRIBUTOR.includes(actor.role) && !actor.stationId) throw forbidden();
+  const days = Math.max(1, Math.min(366, Math.round(opts.days)));
+  const today = localDay(new Date());
+  const keys: string[] = [];
+  if (days === 1) for (let h = 0; h < 24; h++) keys.push(String(h).padStart(2, '0'));
+  else for (let i = days - 1; i >= 0; i--) keys.push(localDay(new Date(Date.now() - i * 86_400_000)));
+  const first = days === 1 ? today : keys[0];
+  // Look back one extra UTC day so a fueling late in Haiti's evening is not missed, then filter by local day.
+  const since = new Date(Date.now() - (days + 1) * 86_400_000).toISOString().replace('T', ' ').slice(0, 19);
+  const rows = ctx.db.all(
+    `SELECT r.id, r.grade, r.station_id, s.name AS station_name, r.company_id, c.name AS company_name, r.charged_minor, r.dispensed_mgal,
+            r.completed_at, r.created_at, ${CORRECTION_SQL}
+       FROM redemptions r JOIN stations s ON s.id = r.station_id LEFT JOIN companies c ON c.id = r.company_id
+      WHERE r.status = 'completed' AND COALESCE(r.completed_at, r.created_at) >= ? ${stationId ? 'AND r.station_id = ?' : ''}`,
+    since, ...(stationId ? [stationId] : []),
+  );
+  const zero = () => ({ minor: 0, mgal: 0, count: 0 });
+  const total = zero();
+  const byGrade = new Map<string, any>(); const byStation = new Map<number, any>(); const byCompany = new Map<number, any>();
+  const trend = new Map(keys.map((k) => [k, zero()]));
+  const add = (v: any, n: { minor: number; mgal: number }) => { v.minor += n.minor; v.mgal += n.mgal; v.count += 1; };
+  for (const { correction_json, ...r } of rows) {
+    const at = sqlDate(r.completed_at ?? r.created_at);
+    const day = localDay(at);
+    if (day < first || day > today) continue;
+    const n = netFueling({ ...r, correction: correction_json ? JSON.parse(correction_json) : null });
+    add(total, n);
+    const get = <K,>(m: Map<K, any>, k: K, base: object) => { if (!m.has(k)) m.set(k, { ...base, ...zero() }); return m.get(k); };
+    add(get(byGrade, r.grade, { grade: r.grade }), n);
+    add(get(byStation, r.station_id, { id: r.station_id, name: r.station_name }), n);
+    add(get(byCompany, r.company_id ?? 0, { id: r.company_id, name: r.company_name }), n);
+    const t = trend.get(days === 1 ? hourFmt.format(at) : day);
+    if (t) add(t, n);
+  }
+  const desc = (a: any, b: any) => b.minor - a.minor;
+  return {
+    days, from: first, to: today, ...total,
+    by_grade: [...byGrade.values()].sort(desc),
+    by_station: stationId ? [] : [...byStation.values()].sort(desc),
+    by_company: [...byCompany.values()].sort(desc),
+    trend: [...trend].map(([key, v]) => ({ key, ...v })),
+    by: days === 1 ? 'hour' : 'day',
+  };
+}
+
+const CORRECTION_SQL = `(SELECT json_object('status', fc.status, 'mgal_after', fc.mgal_after, 'refund_minor', fc.refund_minor)
+  FROM fuel_corrections fc WHERE fc.redemption_id = r.id AND fc.status = 'applied') AS correction_json`;
+
+/** Today's completed sales at a station, in total, by fuel and by company. */
+function stationToday(ctx: Ctx, stationId: number) {
+  const day = localDay(new Date());
+  const rows = listRedemptions(ctx, { stationId, limit: 2000 }).filter((r: any) => r.status === 'completed' && localDay(sqlDate(r.completed_at ?? r.created_at)) === day);
+  const add = (m: Map<any, any>, key: any, base: any, r: any) => {
+    const v = m.get(key) ?? { ...base, minor: 0, mgal: 0, count: 0 };
+    const net = netFueling(r); v.minor += net.minor; v.mgal += net.mgal; v.count += 1; m.set(key, v);
+  };
+  const byGrade = new Map(); const byCompany = new Map(); let minor = 0; let mgal = 0;
+  for (const r of rows) {
+    const net = netFueling(r); minor += net.minor; mgal += net.mgal;
+    add(byGrade, r.grade, { grade: r.grade }, r);
+    add(byCompany, r.company_id, { company_id: r.company_id, name: r.company_name }, r);
+  }
+  const desc = (a: any, b: any) => b.minor - a.minor;
+  return { day, minor, mgal, count: rows.length, by_grade: [...byGrade.values()].sort(desc), by_company: [...byCompany.values()].sort(desc) };
 }
