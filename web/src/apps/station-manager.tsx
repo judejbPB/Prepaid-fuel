@@ -16,6 +16,12 @@ const net = (r: any) => {
   return { minor: (r.charged_minor ?? 0) - (applied ? r.correction.refund_minor ?? 0 : 0), mgal: applied ? r.correction.mgal_after : r.dispensed_mgal ?? 0 };
 };
 
+/** Share of the current month already gone (local time), to read "% of target" fairly. */
+const monthGone = () => {
+  const n = new Date();
+  return Math.round(((n.getDate() - 1 + n.getHours() / 24) / new Date(n.getFullYear(), n.getMonth() + 1, 0).getDate()) * 100);
+};
+
 /** Counts waiting on the manager, by page, for the menu badges. */
 export const managerBadges = (stationId: number) => async (): Promise<Record<string, number>> => {
   const a = (await s.get(`/api/stations/${stationId}/overview`)).attention;
@@ -40,7 +46,10 @@ export function ManagerDashboard({ data, shifts }: { data: any; shifts: any[] | 
       <PageHead eyebrow={t('Station manager · {station}', { station: me.station?.name ?? '' })} title={t('Today at your station')} />
       <div className="grid g4">
         <Kpi to={`/station/fuelings?day=${d.day}`} label={t('Sales today')} value={money(d.minor)} sub={t('{n} fueling(s)', { n: d.count })} />
-        <Kpi to={`/station/fuelings?day=${d.day}`} label={t('Gallons today')} value={`${gal(d.mgal, 1)} gal`} sub={t('paid from ALFA wallets')} />
+        {data.month.target_mgal
+          ? <Kpi to="/station/performance" label={t('This month vs target')} value={`${Math.round((data.month.mgal / data.month.target_mgal) * 100)} %`}
+              sub={t('{done} of {target} gal · {expected} % of the month gone', { done: gal(data.month.mgal, 0), target: gal(data.month.target_mgal, 0), expected: monthGone() })} />
+          : <Kpi to={`/station/fuelings?day=${d.day}`} label={t('Gallons today')} value={`${gal(d.mgal, 1)} gal`} sub={t('paid from ALFA wallets')} />}
         <Kpi to="/station/shifts" label={t('Open shifts')} value={a.open_shifts} sub={t('on the terminal now')} />
         <Kpi to="/station/shifts?status=review" label={t('Awaiting Bandari')} value={a.shifts} sub={t('closed shifts not yet reconciled')} />
       </div>
@@ -51,9 +60,8 @@ export function ManagerDashboard({ data, shifts }: { data: any; shifts: any[] | 
         ))}
       </div>
       <SalesCharts surface="station" drill={{
-        grade: (g, x) => `/station/fuelings?grade=${g}${x.days === 1 ? `&day=${x.to}` : ''}`,
-        company: (id, x) => `/station/fuelings?${id ? `companyId=${id}` : ''}${x.days === 1 ? `&day=${x.to}` : ''}`,
-        point: (key, x) => `/station/fuelings?day=${x.by === 'hour' ? x.to : key}`,
+        open: (f, x) => `/station/fuelings?${new URLSearchParams({ ...(f.grade ? { grade: f.grade } : {}), ...(f.companyId ? { companyId: String(f.companyId) } : {}), ...(x.days === 1 ? { day: x.to } : {}) })}`,
+        point: (key, x, f) => `/station/fuelings?${new URLSearchParams({ day: x.by === 'hour' ? x.to : key, ...(f.grade ? { grade: f.grade } : {}), ...(f.companyId ? { companyId: String(f.companyId) } : {}) })}`,
       }} />
       <div className="grid g2 mt">
         <div className="card white" id="terminal">

@@ -37,7 +37,7 @@ export function compact(n: number, locale: string) {
 }
 
 /** Card with a title, an optional subtitle and a chart/table switch. */
-export function ChartCard({ title, sub, chart, table, busy }: { title: string; sub?: string; chart: ReactNode; table: ReactNode; busy?: boolean }) {
+export function ChartCard({ title, sub, chart, table, busy, action }: { title: string; sub?: string; chart: ReactNode; table: ReactNode; busy?: boolean; action?: ReactNode }) {
   const [asTable, setAsTable] = useState(false);
   return (
     <div className="card white chart-card" style={{ opacity: busy ? 0.55 : 1 }}>
@@ -46,7 +46,7 @@ export function ChartCard({ title, sub, chart, table, busy }: { title: string; s
           <h2 style={{ marginBottom: 2 }}>{title}</h2>
           {sub && <div className="small muted">{sub}</div>}
         </div>
-        <button className="sm ghost" onClick={() => setAsTable(!asTable)} aria-pressed={asTable}>{asTable ? t('Chart') : t('Table')}</button>
+        <div className="row" style={{ gap: 4 }}>{action}<button className="sm ghost" onClick={() => setAsTable(!asTable)} aria-pressed={asTable}>{asTable ? t('Chart') : t('Table')}</button></div>
       </div>
       <div className="mt">{asTable ? <div className="table-wrap">{table}</div> : chart}</div>
     </div>
@@ -56,19 +56,22 @@ export function ChartCard({ title, sub, chart, table, busy }: { title: string; s
 export interface Point { label: string; value: number; lines: string[] }
 
 /** One series over time: 2px line, light wash, end dot and end label, crosshair with a tooltip. */
-export function LineChart({ points, format, axisFormat, height = 220, onSelect }: {
+export function LineChart({ points, format, axisFormat, height = 220, onSelect, compare }: {
   points: Point[]; format: (v: number) => string; axisFormat: (v: number) => string; height?: number; onSelect?: (i: number) => void;
+  /** Same-length series for the period before, drawn as a dashed grey line under the main one. */
+  compare?: number[];
 }) {
   const { ref, width } = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
   const pad = { top: 12, right: 92, bottom: 28, left: 52 };
   const w = width - pad.left - pad.right;
   const h = height - pad.top - pad.bottom;
-  const ticks = niceTicks(Math.max(0, ...points.map((p) => p.value)));
+  const ticks = niceTicks(Math.max(0, ...points.map((p) => p.value), ...(compare ?? [])));
   const top = ticks[ticks.length - 1] || 1;
   const x = (i: number) => pad.left + (points.length <= 1 ? w / 2 : (i / (points.length - 1)) * w);
   const y = (v: number) => pad.top + h - (v / top) * h;
   const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join('');
+  const comparePath = compare?.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('') ?? '';
   const area = points.length ? `${path}L${x(points.length - 1).toFixed(1)},${y(0)}L${x(0).toFixed(1)},${y(0)}Z` : '';
   const last = points.length - 1;
   const xLabels = points.length <= 1 ? [0] : [0, Math.floor(last / 2), last];
@@ -102,6 +105,7 @@ export function LineChart({ points, format, axisFormat, height = 220, onSelect }
           <text key={i} x={x(i)} y={height - 8} textAnchor={i === 0 && points.length > 1 ? 'start' : i === last && points.length > 1 ? 'end' : 'middle'} className="viz-tick">{points[i]?.label}</text>
         ))}
         <path d={area} className="viz-area" />
+        {comparePath && <path d={comparePath} className="viz-line-prev" />}
         <path d={path} className="viz-line" />
         {hover != null && <line x1={x(hover)} x2={x(hover)} y1={pad.top} y2={pad.top + h} className="viz-cross" />}
         {points.length > 0 && (
@@ -261,5 +265,63 @@ function Delta({ pct, upIsGood, vs }: { pct: number; upIsGood: boolean; vs?: str
     <span className={good == null ? 'muted' : good ? 'delta-good' : 'delta-bad'}>
       {pct > 0 ? '▲' : pct < 0 ? '▼' : '='} {pct > 0 ? '+' : ''}{pct} % <span className="muted">{vs ?? t('vs previous period')}</span>
     </span>
+  );
+}
+
+export interface CompareRow { name: string; value: number; prev: number; target?: number | null; lines: string[] }
+
+/** Change vs the period before: "+12 %", "−8 %", "new" (nothing before), or nothing when both are zero. */
+export function Change({ now, prev }: { now: number; prev: number }) {
+  if (!prev && !now) return null;
+  if (!prev) return <span className="delta up">{t('new')}</span>;
+  const pct = Math.round(((now - prev) / prev) * 100);
+  return <span className={`delta ${pct > 0 ? 'up' : pct < 0 ? 'down' : ''}`}>{pct > 0 ? '▲' : pct < 0 ? '▼' : ''} {Math.abs(pct)} %</span>;
+}
+
+/**
+ * Performance bars: one row per item, ranked, on one baseline. The solid bar is this period, the thin grey bar
+ * under it the period before, the dark tick the target; the change in % sits after the value. Rows drill down.
+ */
+export function CompareBars({ rows, format, empty, onSelect, prevLabel }: {
+  rows: CompareRow[]; format: (v: number) => string; empty: string; onSelect?: (i: number) => void; prevLabel: string;
+}) {
+  const max = Math.max(0, ...rows.flatMap((r) => [r.value, r.prev, r.target ?? 0]));
+  const [hover, setHover] = useState<number | null>(null);
+  if (!rows.length || max === 0) return <p className="small muted">{empty}</p>;
+  const pct = (v: number) => `${Math.min(100, (v / max) * 100)}%`;
+  const hasTarget = rows.some((r) => r.target);
+  return (
+    <div>
+      <div className="viz-bars">
+        {rows.map((r, i) => (
+          <div key={r.name} className={`viz-cmp-row${onSelect ? ' drill' : ''}`} tabIndex={0} role={onSelect ? 'link' : undefined} data-testid="cmp-row"
+            onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)} onFocus={() => setHover(i)} onBlur={() => setHover(null)}
+            onClick={onSelect ? () => onSelect(i) : undefined} onKeyDown={onSelect ? (e) => { if (e.key === 'Enter') onSelect(i); } : undefined}>
+            <div className="viz-bar-name" title={r.name}>{r.name}</div>
+            <div className="viz-cmp-track">
+              <div className={`viz-cmp-now${hover === i ? ' on' : ''}`} style={{ width: pct(r.value) }} />
+              <div className="viz-cmp-prev" style={{ width: pct(r.prev) }} />
+              {r.target ? <div className="viz-cmp-target" style={{ left: pct(r.target) }} title={t('Target')} /> : null}
+              {hover === i && (
+                <div className="viz-tip" style={{ left: 0, top: 30 }}>
+                  <strong>{format(r.value)}</strong> <Change now={r.value} prev={r.prev} /><div className="muted">{r.name}</div>
+                  <div className="muted">{prevLabel}: {format(r.prev)}</div>
+                  {r.target ? <div className="muted">{t('Target')}: {format(r.target)} · {t('{n} % reached', { n: Math.round((r.value / r.target) * 100) })}</div> : null}
+                  {r.lines.map((l) => <div key={l} className="muted">{l}</div>)}
+                </div>
+              )}
+            </div>
+            <div className="viz-cmp-value"><b>{format(r.value)}</b> <Change now={r.value} prev={r.prev} />
+              {r.target ? <div className="small muted">{t('{n} % of target', { n: Math.round((r.value / r.target) * 100) })}</div> : null}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="viz-keys small muted mt">
+        <span><span className="viz-key now" /> {t('This period')}</span>
+        <span><span className="viz-key prev" /> {prevLabel}</span>
+        {hasTarget && <span><span className="viz-key target" /> {t('Target')}</span>}
+      </div>
+    </div>
   );
 }

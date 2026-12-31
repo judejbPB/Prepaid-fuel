@@ -61,11 +61,19 @@ Each portal opens on its dashboard and keeps the menu short; related pages are t
   the manager (fuel corrections, exceptions, silent terminal). A shift opens with its totals by fuel (ALFA vs
   pump meter vs POS) and its fuelings; a fueling opens with its price, correction and settlement status;
   *Fuelings* filters by day, fuel and company (`?day=&grade=&companyId=`).
-- **Sales charts** (Bandari and station dashboards): sales trend (by hour today, by day otherwise), by fuel,
-  by station (Bandari only) and by company, for today, 7, 30 or 90 days, net of fuel corrections
-  (`GET /api/sales/summary?days=`; a manager only ever sees their own station). Every bar and point opens
-  the page behind it: Bandari goes to station performance (station or fuel) or company usage; a manager goes
-  to the matching fuelings. Each chart switches to a table.
+- **Sales charts** (Bandari and station dashboards), built to judge performance: sales trend (by hour today, up
+  to now; by day otherwise), by fuel, by station (Bandari only) and by company, for today, 7, 30 or 90 days, in
+  HTG or gallons, net of fuel corrections. Each bar shows this period (solid), the period just before (thin grey
+  bar; today is compared with yesterday until the same hour) and the change in %; the trend draws the previous
+  period as a dashed line. Bars are ranked, and every station is listed even with no sales.
+  - **Targets:** Bandari's admin sets each station's monthly ALFA-sales target in gallons (*Set targets* on the
+    station chart); in gallons, station bars show a target tick and "% of target", prorated to the period. The
+    manager's dashboard shows the month so far against target next to how much of the month has gone.
+  - **Drill-down:** clicking a bar narrows the whole panel to that fuel, station or company (combinable, shown as
+    removable chips); *Open details* goes to the matching page (station performance, company usage, or the
+    station's fuelings). A trend point opens that day.
+  - `GET /api/sales/summary?days=&stationId=&grade=&companyId=` (a manager only ever sees their own station),
+    `POST /api/stations/targets` (Bandari admin, audited).
 - **Drill-downs:** each headline figure opens the page behind it; a station in *Fuel sales today* opens its
   performance, and a company in *Corporate clients* opens its fuel usage (`?station=` / `?company=` links
   can be bookmarked). *Needs attention* lists everything waiting on Bandari (deposits to approve, unmatched

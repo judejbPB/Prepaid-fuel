@@ -548,6 +548,8 @@ export class Db {
     // leaves an existing table as it was). Station location and opening hours feed the station map.
     this.addColumns('stations', { lat: 'REAL', lng: 'REAL', hours: 'TEXT' });
     this.addColumns('stations', { service_status: "TEXT NOT NULL DEFAULT 'open'", service_note: 'TEXT', service_since: 'TEXT' });
+    // Monthly target for ALFA sales at the station, in thousandths of a gallon (set by Bandari; null = none).
+    this.addColumns('stations', { target_mgal: 'INTEGER' });
     // Idle sign-out for back-office sessions, and activation codes that expire.
     this.addColumns('sessions', { last_seen: 'TEXT' });
     this.addColumns('terminals', { activation_expires_at: 'TEXT' });

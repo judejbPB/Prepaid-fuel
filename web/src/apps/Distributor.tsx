@@ -109,9 +109,9 @@ function Overview() {
         ))}
       </div>
       <SalesCharts surface="distributor" drill={{
-        grade: (g) => `/distributor/stations-performance?grade=${g}`,
-        station: (id) => `/distributor/stations-performance?station=${id}`,
-        company: (id) => (id ? `/distributor/usage?company=${id}` : '/distributor/usage'),
+        stations: true,
+        open: (f) => f.companyId ? `/distributor/usage?company=${f.companyId}`
+          : `/distributor/stations-performance?${new URLSearchParams({ ...(f.stationId ? { station: String(f.stationId) } : {}), ...(f.grade ? { grade: f.grade } : {}) })}`,
         point: () => '/distributor/reports',
       }} />
       <div className="card mt">
