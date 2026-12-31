@@ -56,8 +56,8 @@ export function ChartCard({ title, sub, chart, table, busy }: { title: string; s
 export interface Point { label: string; value: number; lines: string[] }
 
 /** One series over time: 2px line, light wash, end dot and end label, crosshair with a tooltip. */
-export function LineChart({ points, format, axisFormat, height = 220 }: {
-  points: Point[]; format: (v: number) => string; axisFormat: (v: number) => string; height?: number;
+export function LineChart({ points, format, axisFormat, height = 220, onSelect }: {
+  points: Point[]; format: (v: number) => string; axisFormat: (v: number) => string; height?: number; onSelect?: (i: number) => void;
 }) {
   const { ref, width } = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
@@ -84,8 +84,11 @@ export function LineChart({ points, format, axisFormat, height = 220 }: {
       <svg width={width} height={height} role="img" aria-label={t('Line chart')} tabIndex={0}
         onPointerMove={(e) => setHover(nearest(e.clientX, e.currentTarget.getBoundingClientRect()))}
         onPointerLeave={() => setHover(null)}
+        onClick={onSelect ? (e) => { const i = nearest(e.clientX, e.currentTarget.getBoundingClientRect()); if (i != null) onSelect(i); } : undefined}
+        style={onSelect ? { cursor: 'pointer' } : undefined}
         onFocus={() => setHover(last)} onBlur={() => setHover(null)}
         onKeyDown={(e) => {
+          if (e.key === 'Enter' && onSelect && hover != null) onSelect(hover);
           if (e.key === 'ArrowLeft') setHover((hover ?? last) > 0 ? (hover ?? last) - 1 : 0);
           if (e.key === 'ArrowRight') setHover(Math.min(last, (hover ?? -1) + 1));
         }}>
@@ -122,14 +125,16 @@ export function LineChart({ points, format, axisFormat, height = 220 }: {
 export interface BarRow { name: string; value: number; lines: string[] }
 
 /** One series, compared across items: horizontal bars from one baseline, value at the tip, hover tooltip. */
-export function HBars({ rows, format, empty }: { rows: BarRow[]; format: (v: number) => string; empty: string }) {
+export function HBars({ rows, format, empty, onSelect }: { rows: BarRow[]; format: (v: number) => string; empty: string; onSelect?: (i: number) => void }) {
   const max = Math.max(0, ...rows.map((r) => r.value));
   const [hover, setHover] = useState<number | null>(null);
   if (!rows.length || max === 0) return <p className="small muted">{empty}</p>;
   return (
     <div className="viz-bars">
       {rows.map((r, i) => (
-        <div key={r.name} className="viz-bar-row" tabIndex={0} onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)}
+        <div key={r.name} className={`viz-bar-row${onSelect ? ' drill' : ''}`} tabIndex={0} onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)}
+          onClick={onSelect ? () => onSelect(i) : undefined} onKeyDown={onSelect ? (e) => { if (e.key === 'Enter') onSelect(i); } : undefined}
+          role={onSelect ? 'link' : undefined}
           onFocus={() => setHover(i)} onBlur={() => setHover(null)}>
           <div className="viz-bar-name" title={r.name}>{r.name}</div>
           <div className="viz-bar-track">

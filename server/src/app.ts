@@ -600,6 +600,15 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
         terminal: req.actor.terminalId ? ctx.db.get('SELECT * FROM terminals WHERE id = ?', req.actor.terminalId) : null,
       };
     });
+    api.get('/api/sales/summary', async (req) => {
+      const q = z.object({ days: z.coerce.number().int().min(1).max(366).default(30), stationId: id.optional() }).parse(req.query);
+      return reports.salesSummary(ctx, req.actor, q);
+    });
+    api.get('/api/shifts/:id', async (req) => red.shiftDetail(ctx, req.actor, params(req)));
+    api.get('/api/stations/:id/fuelings', async (req) => {
+      const q = z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), grade: grade.optional(), companyId: id.optional() }).parse(req.query);
+      return reports.stationFuelings(ctx, req.actor, params(req), q);
+    });
     api.get('/api/stations/:id/overview', async (req) => reports.stationOverview(ctx, req.actor, params(req)));
     api.post('/api/shifts/open', async (req) => red.openShift(ctx, req.actor));
     api.post('/api/shifts/close', async (req) =>

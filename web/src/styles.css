@@ -372,3 +372,7 @@ button.map-item:hover { background: var(--cream); color: var(--ink); }
   body:has(.results-print) .toast, body:has(.results-print) .toasts { display: none; }
 }
 .compare th, .compare td, .rate-groups td { white-space: normal; }
+
+.viz-bar-row.drill { cursor: pointer; border-radius: 6px; }
+.viz-bar-row.drill:hover .viz-bar-name { text-decoration: underline; }
+.period { display: inline-flex; gap: 4px; }

@@ -1,6 +1,7 @@
 import { auditAction, auditDetails, auditEntity } from '../auditLabels';
 import { useState } from 'react';
 import { Link, Route, Routes, useNavigate } from 'react-router-dom';
+import { SalesCharts } from './sales-charts';
 import { api, cap, date, gal, money, when, FUELS } from '../api';
 import { Authed, Empty, Kpi, Modal, PageHead, Shell, Status, roleLabel, useAction, useLoad, useMe } from '../ui';
 import { SageExport } from './accounting';
@@ -82,7 +83,6 @@ function Overview() {
   if (!data) return null;
   const k = data.kpis;
   const a = data.attention;
-  const max = Math.max(1, ...data.sales_today.map((r: any) => r.minor));
   const todo = ([
     [a.funding, t('deposit(s) matched to the bank, waiting for approval'), '/distributor/funding'],
     [a.bank, t('bank line(s) not matched to a funding reference'), '/distributor/bank'],
@@ -108,25 +108,19 @@ function Overview() {
           <Link key={label} to={to}><span className="n num">{n}</span><span className="grow">{label}</span><span className="muted">›</span></Link>
         ))}
       </div>
-      <div className="grid g2 mt">
-        <div className="card">
-          <div className="row between"><h2>{t('Funding queue')}</h2><Link to="/distributor/funding" className="small">{t('All →')}</Link></div>
-          <table><tbody>
-            {data.funding_queue.slice(0, 6).map((f: any) => (
-              <tr key={f.id} className="drill" onClick={() => navigate('/distributor/funding')}><td className="mono">{f.reference}</td><td>{f.company_name}</td><td className="r"><Status s={f.status} /></td></tr>
-            ))}
-          </tbody></table>
-        </div>
-        <div className="card">
-          <div className="row between"><h2>{t('Fuel sales today')}</h2><Link to="/distributor/stations-performance" className="small">{t('All →')}</Link></div>
-          <table><tbody>
-            {data.sales_today.map((s: any) => (
-              <tr key={s.id} className="drill" title={t('Open this station’s performance')} onClick={() => navigate(`/distributor/stations-performance?station=${s.id}`)}><td style={{ width: 90 }}>{s.name}</td>
-                <td><div className="bar"><div style={{ width: `${(s.minor / max) * 100}%` }} /></div></td>
-                <td className="r num" style={{ width: 150 }}><b>{money(s.minor)}</b><div className="small muted">{gal(s.mgal, 1)} gal</div></td></tr>
-            ))}
-          </tbody></table>
-        </div>
+      <SalesCharts surface="distributor" drill={{
+        grade: (g) => `/distributor/stations-performance?grade=${g}`,
+        station: (id) => `/distributor/stations-performance?station=${id}`,
+        company: (id) => (id ? `/distributor/usage?company=${id}` : '/distributor/usage'),
+        point: () => '/distributor/reports',
+      }} />
+      <div className="card mt">
+        <div className="row between"><h2>{t('Funding queue')}</h2><Link to="/distributor/funding" className="small">{t('All →')}</Link></div>
+        <table><tbody>
+          {data.funding_queue.slice(0, 6).map((f: any) => (
+            <tr key={f.id} className="drill" onClick={() => navigate('/distributor/funding')}><td className="mono">{f.reference}</td><td>{f.company_name}</td><td className="r"><Status s={f.status} /></td></tr>
+          ))}
+        </tbody></table>
       </div>
       <div className={`banner mt ${data.balance_rule.ok ? 'ok' : 'bad'}`}>
         <span className="grow">

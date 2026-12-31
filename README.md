@@ -56,6 +56,16 @@ Each portal opens on its dashboard and keeps the menu short; related pages are t
   stations, fuel prices, staff, audit log) · Pilot (readiness, results).
 - **Companies (3 sections):** Dashboard · Drivers & allocations (allocations, employees, messages) ·
   Reports (fuel usage, statement, station map, ask the figures).
+- **Station managers (3 sections):** Dashboard · Activity (fuelings, shifts) · Reports (station performance,
+  map). The dashboard shows today's sales, gallons, open shifts and shifts awaiting Bandari, plus what waits on
+  the manager (fuel corrections, exceptions, silent terminal). A shift opens with its totals by fuel (ALFA vs
+  pump meter vs POS) and its fuelings; a fueling opens with its price, correction and settlement status;
+  *Fuelings* filters by day, fuel and company (`?day=&grade=&companyId=`).
+- **Sales charts** (Bandari and station dashboards): sales trend (by hour today, by day otherwise), by fuel,
+  by station (Bandari only) and by company, for today, 7, 30 or 90 days, net of fuel corrections
+  (`GET /api/sales/summary?days=`; a manager only ever sees their own station). Every bar and point opens
+  the page behind it: Bandari goes to station performance (station or fuel) or company usage; a manager goes
+  to the matching fuelings. Each chart switches to a table.
 - **Drill-downs:** each headline figure opens the page behind it; a station in *Fuel sales today* opens its
   performance, and a company in *Corporate clients* opens its fuel usage (`?station=` / `?company=` links
   can be bookmarked). *Needs attention* lists everything waiting on Bandari (deposits to approve, unmatched
