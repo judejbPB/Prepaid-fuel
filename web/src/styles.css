@@ -376,3 +376,26 @@ button.map-item:hover { background: var(--cream); color: var(--ink); }
 .viz-bar-row.drill { cursor: pointer; border-radius: 6px; }
 .viz-bar-row.drill:hover .viz-bar-name { text-decoration: underline; }
 .period { display: inline-flex; gap: 4px; }
+
+.viz-line-prev { fill: none; stroke: #9a99b3; stroke-width: 1.5; stroke-dasharray: 4 4; }
+.viz-cmp-row { display: grid; grid-template-columns: minmax(80px, 26%) 1fr 132px; gap: 10px; align-items: center; outline: none; padding: 2px 4px; }
+.viz-cmp-row.drill { cursor: pointer; border-radius: 6px; }
+.viz-cmp-row.drill:hover { background: rgba(30, 27, 75, .04); }
+.viz-cmp-row.drill:hover .viz-bar-name, .viz-cmp-row:focus-visible .viz-bar-name { text-decoration: underline; }
+.viz-cmp-track { position: relative; height: 26px; }
+.viz-cmp-now { position: absolute; top: 3px; left: 0; height: 14px; background: var(--viz-1); border-radius: 0 4px 4px 0; min-width: 2px; transition: filter .15s; }
+.viz-cmp-now.on { filter: brightness(1.12); }
+.viz-cmp-prev { position: absolute; top: 20px; left: 0; height: 4px; background: #b9b8cf; border-radius: 0 2px 2px 0; }
+.viz-cmp-target { position: absolute; top: 0; height: 26px; width: 2px; margin-left: -1px; background: var(--ink); }
+.viz-cmp-value { font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.delta { font-size: 11px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.delta.up { color: var(--ok); }
+.delta.down { color: var(--bad); }
+.viz-keys { display: flex; flex-direction: row; gap: 16px; flex-wrap: wrap; align-items: center; }
+.viz-key { display: inline-block; vertical-align: middle; margin-right: 4px; }
+.viz-key.now { width: 14px; height: 10px; background: var(--viz-1); border-radius: 2px; }
+.viz-key.prev { width: 14px; height: 4px; background: #b9b8cf; }
+.viz-key.target { width: 2px; height: 12px; background: var(--ink); }
+.crumbs { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: -4px 0 12px; }
+.crumb { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border-radius: 999px; background: #e1e0f3; color: var(--navy); font-size: 13px; font-weight: 600; }
+.crumb button { border: none; background: transparent; color: var(--navy); padding: 0 6px; font-size: 15px; line-height: 1; cursor: pointer; min-height: 0; }

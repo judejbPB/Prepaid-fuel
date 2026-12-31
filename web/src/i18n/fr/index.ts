@@ -28,6 +28,7 @@ import { fr as terminalAlerts } from './terminal-alerts';
 import { fr as sms } from './sms';
 import { fr as layout } from './layout';
 import { fr as stationManager } from './station-manager';
+import { fr as chartCompare } from './chart-compare';
 
 // Shared words (common) win over a screen's own choice, so a term reads the same everywhere.
-export const FR: Record<string, string> = { ...accounting, ...alerts, ...assistant, ...reports, ...usage, ...stationPerf, ...stationMap, ...twoStep, ...staff, ...restrictions, ...settlement, ...monitoring, ...offlineLimits, ...driverApp, ...pilot, ...pilotReview, ...fuelAllocation, ...prices, ...corrections, ...notifications, ...terminalAlerts, ...sms, ...layout, ...stationManager, ...audit, ...distributor, ...corporate, ...station, ...employee, ...common };
+export const FR: Record<string, string> = { ...accounting, ...alerts, ...assistant, ...reports, ...usage, ...stationPerf, ...stationMap, ...twoStep, ...staff, ...restrictions, ...settlement, ...monitoring, ...offlineLimits, ...driverApp, ...pilot, ...pilotReview, ...fuelAllocation, ...prices, ...corrections, ...notifications, ...terminalAlerts, ...sms, ...layout, ...stationManager, ...chartCompare, ...audit, ...distributor, ...corporate, ...station, ...employee, ...common };

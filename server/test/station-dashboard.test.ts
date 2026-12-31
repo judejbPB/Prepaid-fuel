@@ -33,7 +33,7 @@ describe('dashboard charts and drill-downs', () => {
     expect(json.by_station[0].name).toBe('Station 1');
     const today = (await call('/api/sales/summary?days=1', admin)).json;
     expect(today).toMatchObject({ by: 'hour', from: localDay(new Date()) });
-    expect(today.trend).toHaveLength(24);
+    expect(today.trend.length).toBe(Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Port-au-Prince', hour: '2-digit', hourCycle: 'h23' }).format(new Date())) + 1);
   });
 
   it('shows a station manager only their own station, and companies nothing', async () => {
@@ -63,4 +63,47 @@ describe('dashboard charts and drill-downs', () => {
     expect((await call(`/api/shifts/${fuelings[0].shift_id}`, manager2)).status).toBe(404);
     expect((await call(`/api/stations/${station1()}/fuelings`, manager2)).status).toBe(403);
   });
+
+  it('compares with the period just before, cut at the same time of day', async () => {
+    // Move one of today's Station 1 fuelings to yesterday, an hour earlier than now: it counts for "yesterday until now".
+    const r = ctx.db.get("SELECT r.id, r.charged_minor FROM redemptions r JOIN stations s ON s.id = r.station_id WHERE s.name = 'Station 1' AND r.status = 'completed' ORDER BY r.id LIMIT 1");
+    const before = (await call('/api/sales/summary?days=1', admin)).json;
+    const at = new Date(Date.now() - 25 * 3600_000).toISOString().replace('T', ' ').slice(0, 19);
+    ctx.db.run('UPDATE redemptions SET completed_at = ?, created_at = ? WHERE id = ?', at, at, r.id);
+    const after = (await call('/api/sales/summary?days=1', admin)).json;
+    expect(after.minor).toBe(before.minor - r.charged_minor);
+    expect(after.prev_minor).toBe(before.prev_minor + r.charged_minor);
+    expect(after.trend.reduce((s: number, p: any) => s + p.prev_minor, 0)).toBe(after.prev_minor);
+    expect(after.by_station.find((x: any) => x.name === 'Station 1').prev_minor).toBe(r.charged_minor);
+    // A week counts both days as current.
+    expect((await call('/api/sales/summary?days=7', admin)).json.minor).toBe(before.minor);
+  });
+
+  it('lists every station with its prorated target, and only Bandari admins set targets', async () => {
+    const id = station1();
+    expect((await call('/api/sales/summary?days=7', manager1)).status).toBe(200);
+    const denied = await app.inject({ method: 'POST', url: '/api/stations/targets', headers: { authorization: `Bearer ${manager1}` }, payload: { targets: [{ stationId: id, gallons: 3000 }] } });
+    expect(denied.statusCode).toBe(403);
+    const ok = await app.inject({ method: 'POST', url: '/api/stations/targets', headers: { authorization: `Bearer ${admin}` }, payload: { targets: [{ stationId: id, gallons: 3043.75 }] } });
+    expect(ok.statusCode).toBe(200);
+    const s = (await call('/api/sales/summary?days=30', admin)).json;
+    expect(s.by_station.length).toBe(ctx.db.get('SELECT COUNT(*) AS n FROM stations').n);
+    expect(s.by_station.find((x: any) => x.id === id)).toMatchObject({ monthly_target_mgal: 3_043_750, target_mgal: 3_000_000 });
+    expect(s.by_station.find((x: any) => x.id !== id).target_mgal).toBeNull();
+    expect((await call(`/api/stations/${id}/overview`, manager1)).json.month).toMatchObject({ target_mgal: 3_043_750 });
+  });
+
+  it('drills down: a fuel, a company or a station narrows every chart', async () => {
+    const all = (await call('/api/sales/summary?days=7', admin)).json;
+    const g = all.by_grade[0];
+    const byFuel = (await call(`/api/sales/summary?days=7&grade=${g.grade}`, admin)).json;
+    expect(byFuel.minor).toBe(g.minor);
+    expect(byFuel.by_grade.map((x: any) => x.grade)).toEqual([g.grade]);
+    expect(byFuel.filters.grade).toBe(g.grade);
+    const c = all.by_company[0];
+    const byCompany = (await call(`/api/sales/summary?days=7&companyId=${c.id}&grade=${g.grade}`, admin)).json;
+    expect(byCompany.by_company.map((x: any) => x.id)).toEqual([c.id]);
+    expect(byCompany.minor).toBeLessThanOrEqual(c.minor);
+  });
 });
+

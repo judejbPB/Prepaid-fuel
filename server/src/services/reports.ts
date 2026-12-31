@@ -1,7 +1,7 @@
 import { earmarksOf, spendableByGrade } from '../earmarks.js';
 import { COMPANY, DISTRIBUTOR, requireCompany, requireRole, type Actor } from '../auth.js';
 import type { Ctx } from '../context.js';
-import { forbidden } from '../errors.js';
+import { forbidden, notFound } from '../errors.js';
 import { acct } from '../ledger.js';
 import { gallonsFor } from '../units.js';
 import { listBatches, listRecurring } from './allocation.js';
@@ -205,6 +205,7 @@ export function stationOverview(ctx: Ctx, actor: Actor, stationId: number) {
     redemptions: listRedemptions(ctx, { stationId, limit: 50 }),
     exceptions: listExceptions(ctx, actor).filter((e) => e.station_id === stationId),
     today: stationToday(ctx, stationId),
+    month: stationMonth(ctx, stationId),
     attention: {
       shifts: n("SELECT COUNT(*) AS n FROM shifts WHERE station_id = ? AND status IN ('closed','held')"),
       open_shifts: n("SELECT COUNT(*) AS n FROM shifts WHERE station_id = ? AND status = 'open'"),
@@ -236,53 +237,106 @@ export const SALES_PERIODS = [1, 7, 30, 90] as const;
 /**
  * Completed sales over the last `days` local days (1 = today), net of applied corrections: by fuel, by station,
  * by company and a trend (by hour for today, otherwise by day, with empty days kept so the line is honest).
- * A station manager only ever gets their own station.
+ * Every figure comes with the same figure for the period just before, cut at the same point in time (today
+ * until now vs yesterday until the same hour), so a partial day is never compared with a full one. Stations
+ * carry their monthly target prorated to the period. Filters (fuel, company, station) narrow everything, which
+ * is how the charts drill down. A station manager only ever gets their own station.
  */
-export function salesSummary(ctx: Ctx, actor: Actor, opts: { days: number; stationId?: number }) {
-  const stationId = DISTRIBUTOR.includes(actor.role) ? opts.stationId : actor.stationId ?? -1;
-  if (!DISTRIBUTOR.includes(actor.role) && !actor.stationId) throw forbidden();
+export function salesSummary(ctx: Ctx, actor: Actor, opts: { days: number; stationId?: number; grade?: string; companyId?: number }) {
+  const distributor = DISTRIBUTOR.includes(actor.role);
+  if (!distributor && !actor.stationId) throw forbidden();
+  const stationId = distributor ? opts.stationId : actor.stationId!;
   const days = Math.max(1, Math.min(366, Math.round(opts.days)));
-  const today = localDay(new Date());
+  const now = Date.now();
+  const span = days * 86_400_000;
+  const today = localDay(new Date(now));
   const keys: string[] = [];
-  if (days === 1) for (let h = 0; h < 24; h++) keys.push(String(h).padStart(2, '0'));
-  else for (let i = days - 1; i >= 0; i--) keys.push(localDay(new Date(Date.now() - i * 86_400_000)));
+  // Today stops at the current hour: hours still to come are not zero sales.
+  if (days === 1) for (let h = 0; h <= Number(hourFmt.format(new Date(now))); h++) keys.push(String(h).padStart(2, '0'));
+  else for (let i = days - 1; i >= 0; i--) keys.push(localDay(new Date(now - i * 86_400_000)));
   const first = days === 1 ? today : keys[0];
-  // Look back one extra UTC day so a fueling late in Haiti's evening is not missed, then filter by local day.
-  const since = new Date(Date.now() - (days + 1) * 86_400_000).toISOString().replace('T', ' ').slice(0, 19);
+  const prevFirst = localDay(new Date(now - span - (days - 1) * 86_400_000));
+  const since = new Date(now - 2 * span - 2 * 86_400_000).toISOString().replace('T', ' ').slice(0, 19);
+  const where = ["r.status = 'completed'", 'COALESCE(r.completed_at, r.created_at) >= ?'];
+  const args: (string | number)[] = [since];
+  if (stationId) { where.push('r.station_id = ?'); args.push(stationId); }
+  if (opts.grade) { where.push('r.grade = ?'); args.push(opts.grade); }
+  if (opts.companyId) { where.push('r.company_id = ?'); args.push(opts.companyId); }
   const rows = ctx.db.all(
-    `SELECT r.id, r.grade, r.station_id, s.name AS station_name, r.company_id, c.name AS company_name, r.charged_minor, r.dispensed_mgal,
+    `SELECT r.id, r.grade, r.station_id, r.company_id, c.name AS company_name, r.charged_minor, r.dispensed_mgal,
             r.completed_at, r.created_at, ${CORRECTION_SQL}
-       FROM redemptions r JOIN stations s ON s.id = r.station_id LEFT JOIN companies c ON c.id = r.company_id
-      WHERE r.status = 'completed' AND COALESCE(r.completed_at, r.created_at) >= ? ${stationId ? 'AND r.station_id = ?' : ''}`,
-    since, ...(stationId ? [stationId] : []),
-  );
-  const zero = () => ({ minor: 0, mgal: 0, count: 0 });
+       FROM redemptions r LEFT JOIN companies c ON c.id = r.company_id WHERE ${where.join(' AND ')}`, ...args);
+
+  type Agg = { minor: number; mgal: number; count: number; prev_minor: number; prev_mgal: number; prev_count: number };
+  const zero = (): Agg => ({ minor: 0, mgal: 0, count: 0, prev_minor: 0, prev_mgal: 0, prev_count: 0 });
   const total = zero();
   const byGrade = new Map<string, any>(); const byStation = new Map<number, any>(); const byCompany = new Map<number, any>();
   const trend = new Map(keys.map((k) => [k, zero()]));
-  const add = (v: any, n: { minor: number; mgal: number }) => { v.minor += n.minor; v.mgal += n.mgal; v.count += 1; };
+  const get = <K,>(m: Map<K, any>, k: K, base: object) => { if (!m.has(k)) m.set(k, { ...base, ...zero() }); return m.get(k); };
+  // Every active station is listed (a station with no sales is exactly the one to see), with its target.
+  const stations = ctx.db.all<{ id: number; name: string; target_mgal: number | null }>(
+    `SELECT id, name, target_mgal FROM stations ${stationId ? 'WHERE id = ?' : ''} ORDER BY name`, ...(stationId ? [stationId] : []));
+  for (const st of stations) get(byStation, st.id, { id: st.id, name: st.name });
   for (const { correction_json, ...r } of rows) {
     const at = sqlDate(r.completed_at ?? r.created_at);
     const day = localDay(at);
-    if (day < first || day > today) continue;
+    const cur = day >= first && day <= today;
+    const prev = !cur && day >= prevFirst && at.getTime() <= now - span;
+    if (!cur && !prev) continue;
     const n = netFueling({ ...r, correction: correction_json ? JSON.parse(correction_json) : null });
-    add(total, n);
-    const get = <K,>(m: Map<K, any>, k: K, base: object) => { if (!m.has(k)) m.set(k, { ...base, ...zero() }); return m.get(k); };
-    add(get(byGrade, r.grade, { grade: r.grade }), n);
-    add(get(byStation, r.station_id, { id: r.station_id, name: r.station_name }), n);
-    add(get(byCompany, r.company_id ?? 0, { id: r.company_id, name: r.company_name }), n);
-    const t = trend.get(days === 1 ? hourFmt.format(at) : day);
-    if (t) add(t, n);
+    const add = (v: Agg) => {
+      if (cur) { v.minor += n.minor; v.mgal += n.mgal; v.count += 1; } else { v.prev_minor += n.minor; v.prev_mgal += n.mgal; v.prev_count += 1; }
+    };
+    add(total);
+    add(get(byGrade, r.grade, { grade: r.grade }));
+    if (byStation.has(r.station_id)) add(byStation.get(r.station_id));
+    add(get(byCompany, r.company_id ?? 0, { id: r.company_id, name: r.company_name }));
+    // The trend's comparison line puts the previous period's hour or day under the matching one.
+    const key = days === 1 ? hourFmt.format(at) : cur ? day : localDay(new Date(at.getTime() + span));
+    const t = trend.get(key);
+    if (t) add(t);
   }
-  const desc = (a: any, b: any) => b.minor - a.minor;
+  // A month's target, prorated to the period (today: one day of this month).
+  const [y, m] = today.split('-').map(Number);
+  const monthDays = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const prorate = (mgal: number | null) => (mgal == null ? null : Math.round((mgal * days) / (days === 1 ? monthDays : 30.4375)));
+  const desc = (a: any, b: any) => b.minor - a.minor || b.prev_minor - a.prev_minor;
+  const targets = new Map(stations.map((s) => [s.id, s.target_mgal]));
   return {
     days, from: first, to: today, ...total,
+    filters: { stationId: opts.stationId ?? null, grade: opts.grade ?? null, companyId: opts.companyId ?? null },
     by_grade: [...byGrade.values()].sort(desc),
-    by_station: stationId ? [] : [...byStation.values()].sort(desc),
+    by_station: stationId && !distributor ? [] : [...byStation.values()]
+      .map((s) => ({ ...s, monthly_target_mgal: targets.get(s.id) ?? null, target_mgal: prorate(targets.get(s.id) ?? null) })).sort(desc),
     by_company: [...byCompany.values()].sort(desc),
     trend: [...trend].map(([key, v]) => ({ key, ...v })),
     by: days === 1 ? 'hour' : 'day',
   };
+}
+
+/** Bandari sets each station's monthly target for ALFA sales, in gallons (null clears it). */
+export function setStationTargets(ctx: Ctx, actor: Actor, targets: { stationId: number; gallons: number | null }[]) {
+  requireRole(actor, ['dist_admin']);
+  ctx.db.tx(() => {
+    for (const t of targets) {
+      const mgal = t.gallons == null ? null : Math.round(t.gallons * 1000);
+      if (!ctx.db.get('SELECT 1 FROM stations WHERE id = ?', t.stationId)) throw notFound('Station');
+      ctx.db.run('UPDATE stations SET target_mgal = ? WHERE id = ?', mgal, t.stationId);
+    }
+    ctx.db.audit(actor.userId, 'station.targets', 'station', null, { targets });
+  });
+  return ctx.db.all('SELECT id, name, target_mgal FROM stations ORDER BY name');
+}
+
+/** Month to date at a station (local month), against its monthly target. */
+function stationMonth(ctx: Ctx, stationId: number) {
+  const month = localDay(new Date()).slice(0, 7);
+  let mgal = 0; let minor = 0;
+  for (const r of listRedemptions(ctx, { stationId, limit: 5000 }) as any[]) {
+    if (r.status !== 'completed' || localDay(sqlDate(r.completed_at ?? r.created_at)).slice(0, 7) !== month) continue;
+    const n = netFueling(r); mgal += n.mgal; minor += n.minor;
+  }
+  return { month, mgal, minor, target_mgal: ctx.db.get('SELECT target_mgal FROM stations WHERE id = ?', stationId)?.target_mgal ?? null };
 }
 
 const CORRECTION_SQL = `(SELECT json_object('status', fc.status, 'mgal_after', fc.mgal_after, 'refund_minor', fc.refund_minor)

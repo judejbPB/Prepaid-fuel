@@ -601,9 +601,11 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
       };
     });
     api.get('/api/sales/summary', async (req) => {
-      const q = z.object({ days: z.coerce.number().int().min(1).max(366).default(30), stationId: id.optional() }).parse(req.query);
+      const q = z.object({ days: z.coerce.number().int().min(1).max(366).default(30), stationId: id.optional(), grade: grade.optional(), companyId: id.optional() }).parse(req.query);
       return reports.salesSummary(ctx, req.actor, q);
     });
+    api.post('/api/stations/targets', async (req) => reports.setStationTargets(ctx, req.actor,
+      body(z.object({ targets: z.array(z.object({ stationId: id, gallons: z.number().nonnegative().max(10_000_000).nullable() })).max(500) }), req).targets));
     api.get('/api/shifts/:id', async (req) => red.shiftDetail(ctx, req.actor, params(req)));
     api.get('/api/stations/:id/fuelings', async (req) => {
       const q = z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), grade: grade.optional(), companyId: id.optional() }).parse(req.query);
