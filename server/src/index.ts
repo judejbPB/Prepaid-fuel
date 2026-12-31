@@ -9,6 +9,7 @@ import { createUser } from './services/admin.js';
 import { runRecurring } from './services/allocation.js';
 import { applyDue as applyDuePrices } from './services/price-changes.js';
 import { checkTerminals } from './services/terminal-alerts.js';
+import { flush as flushSms } from './services/sms-outbox.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const env = process.env;
@@ -76,6 +77,7 @@ setInterval(() => {
 setInterval(() => {
   try { applyDuePrices(ctx); } catch (err) { app.log.error(err, 'price change apply failed'); }
   try { checkTerminals(ctx); } catch (err) { app.log.error(err, 'terminal alert check failed'); }
+  flushSms(ctx).catch((err) => app.log.error(err, 'sms flush failed'));
 }, 60 * 1000).unref();
 
 if (backupDir) {

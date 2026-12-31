@@ -1,4 +1,5 @@
 import { Db } from './db.js';
+import { smsFromEnv, type SmsProvider } from './sms.js';
 import { Ledger } from './ledger.js';
 
 export interface Ctx {
@@ -38,6 +39,8 @@ export interface Config {
   requireTwoStep: boolean;
   /** The Android apps: oldest build still allowed to call the API, and where to download the current one. */
   apps: AppReleases;
+  /** Where SMS go: by default nowhere (recorded only), see sms.ts. */
+  sms: SmsProvider;
 }
 
 export interface AppRelease {
@@ -72,6 +75,7 @@ export const defaultConfig: Config = {
   demoTerminals: false,
   requireTwoStep: true,
   apps: appReleasesFromEnv(),
+  sms: smsFromEnv(),
 };
 
 export function createCtx(path = ':memory:', config: Partial<Config> = {}): Ctx {

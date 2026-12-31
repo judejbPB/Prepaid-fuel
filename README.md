@@ -196,6 +196,21 @@ push, so no cost per message; `server/src/services/notifications.ts`).
   not told about that station.
 - **Client companies** (Corporate → *Messages to drivers*) write to all their drivers or chosen ones.
 - Each person marks notices *Got it*; the sender sees how many read it and can withdraw a notice.
+- **SMS to drivers:** any notice to drivers can also go by SMS (*Also send by SMS*), Bandari's and the
+  companies' alike. Before sending, the screen shows how many drivers and messages it is and the exact
+  text (`ALFA: <title> - <message>`, or the company's name for its own messages; two SMS parts at most).
+  Recipients follow the same rules as the in-app notice; drivers who turned SMS off in their wallet, or with
+  no usable number, are skipped. A worker sends the queue (right away and every minute), retries a failure
+  up to three times, and the sent list shows sent / failed per notice. A promotion set for later goes out
+  when it starts; withdrawing a notice stops SMS not yet sent (`server/src/services/sms-outbox.ts`).
+  **No SMS provider is set by default: messages are only recorded, nothing is sent and nothing is paid.**
+  To go live, set on the server:
+
+  | Variable | Effect |
+  |---|---|
+  | `SMS_PROVIDER=twilio` + `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | Sends through Twilio. |
+  | `SMS_PROVIDER=http` + `SMS_HTTP_URL` (+ `SMS_HTTP_TOKEN`) | POSTs `{"to": "+509…", "text": "…"}` as JSON (Bearer token if set) to a local aggregator or operator gateway (Digicel, Natcom, …). |
+
 - **Terminal alerts:** when a station terminal has not checked in for 30 minutes during an open shift,
   Bandari (top of the console) and that station's manager are alerted; it clears by itself with a
   "back online" notice when the terminal reconnects (`server/src/services/terminal-alerts.ts`). Drivers are
