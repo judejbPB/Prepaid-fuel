@@ -254,6 +254,7 @@ export function buildApp(ctx: Ctx, opts: AppOptions = {}) {
     });
 
     // ---- distributor
+    api.get('/api/distributor/attention', async (req) => { requireRole(req.actor, DISTRIBUTOR); return reports.attention(ctx); });
     api.get('/api/distributor/dashboard', async (req) => ({ ...reports.distributorDashboard(ctx, req.actor), open_fuel_alerts: alerts.openAlertCount(ctx) }));
 
     // ---- reporting dashboard (distributor): key figures for a period vs the previous one

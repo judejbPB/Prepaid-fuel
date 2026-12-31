@@ -53,6 +53,23 @@ p { margin: 0; }
 .side .surface { font-size: 20px; font-weight: 700; padding: 0 10px 18px; color: #fff; }
 .side a { text-decoration: none; padding: 9px 10px; border-radius: 8px; color: #d2d1ea; font-weight: 500; font-size: 14px; }
 .side a.active, .side a:hover { background: var(--navy-2); color: #fff; }
+.side a { display: flex; align-items: center; gap: 8px; }
+.count { display: inline-block; min-width: 20px; padding: 1px 6px; border-radius: 10px; background: var(--amber); color: #fff; font-size: 12px; font-weight: 700; text-align: center; line-height: 18px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); margin: 0 0 20px; }
+.tabs a { display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; text-decoration: none; color: var(--muted); font-weight: 600; font-size: 14px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs a:hover { color: var(--navy); }
+.tabs a.active { color: var(--navy); border-bottom-color: var(--amber); }
+.tabs .count { font-size: 11px; min-width: 18px; line-height: 16px; }
+a.kpi.link { text-decoration: none; color: inherit; display: block; transition: box-shadow .15s, transform .15s; }
+a.kpi.link:hover { box-shadow: 0 4px 14px rgba(30, 27, 75, .12); transform: translateY(-1px); }
+.kpi .drill { float: right; color: var(--muted); font-size: 18px; line-height: 1; }
+.attention a { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid var(--line); text-decoration: none; color: inherit; }
+.attention .grow, .side a .grow { flex: 1; }
+.attention a:last-child { border-bottom: none; }
+.attention a:hover { background: rgba(30, 27, 75, .04); }
+.attention .n { min-width: 34px; text-align: center; font-weight: 700; font-size: 18px; color: var(--bad); }
+tr.drill { cursor: pointer; }
+tr.drill:hover td { background: rgba(30, 27, 75, .04); }
 .side .spacer { flex: 1; }
 .side .who { font-size: 13px; color: #aeadd0; padding: 10px; border-top: 1px solid var(--navy-2); }
 .side .who b { color: #fff; display: block; }

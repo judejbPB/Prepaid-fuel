@@ -23,7 +23,9 @@ export default function Corporate() {
   return (
     <Authed surface="corporate">
       <Shell surface="corporate" nav={[
-        ['/corporate', t('Overview')], ['/corporate/usage', t('Fuel usage')], ['/corporate/map', t('Station map')], ['/corporate/allocations', t('Allocations')], ['/corporate/employees', t('Employees')], ['/corporate/messages', t('Messages to drivers')], ['/corporate/statement', t('Statement')], ['/corporate/assistant', t('Ask the figures')],
+        ['/corporate', t('Dashboard')],
+        { label: t('Drivers & allocations'), items: [['/corporate/allocations', t('Allocations')], ['/corporate/employees', t('Employees')], ['/corporate/messages', t('Messages to drivers')]] },
+        { label: t('Reports'), items: [['/corporate/usage', t('Fuel usage')], ['/corporate/statement', t('Statement')], ['/corporate/map', t('Station map')], ['/corporate/assistant', t('Ask the figures')]] },
       ]}>
         <Routes>
           <Route index element={<Overview />} />
@@ -60,10 +62,10 @@ function Overview() {
       </PageHead>
       {data.company.status === 'frozen' && <div className="banner bad" style={{ marginBottom: 16 }}>{t('Your program is frozen by the distributor. Allocations and fueling are paused.')}</div>}
       <div className="grid g4">
-        <Kpi label={t('Unallocated')} value={money(k.unallocated_minor)} sub={gallonsRef(k.unallocated_gallons_ref) || t('Fund your account to start')} />
-        <Kpi label={t('Batch ready')} value={money(k.batch_ready_minor)} sub={t('Drafts and batches awaiting approval')} />
-        <Kpi label={t('Recurring')} value={k.recurring ? t('Monthly') : t('Off')} sub={k.recurring ? (k.recurring.status === 'paused' ? t('Paused — {reason}', { reason: k.recurring.pause_reason ?? '' }) : t('Day {day} each month', { day: k.recurring.day_of_month })) : t('Make a posted batch recurring')} />
-        <Kpi label={t('In employee wallets')} value={money(k.allocated_minor)} sub={t('{spent} spent · {gal} gal to date', { spent: money(k.redeemed_minor), gal: gal(k.redeemed_mgal, 1) })} />
+        <Kpi to="/corporate/allocations" label={t('Unallocated')} value={money(k.unallocated_minor)} sub={gallonsRef(k.unallocated_gallons_ref) || t('Fund your account to start')} />
+        <Kpi to="/corporate/allocations" label={t('Batch ready')} value={money(k.batch_ready_minor)} sub={t('Drafts and batches awaiting approval')} />
+        <Kpi to="/corporate/allocations" label={t('Recurring')} value={k.recurring ? t('Monthly') : t('Off')} sub={k.recurring ? (k.recurring.status === 'paused' ? t('Paused — {reason}', { reason: k.recurring.pause_reason ?? '' }) : t('Day {day} each month', { day: k.recurring.day_of_month })) : t('Make a posted batch recurring')} />
+        <Kpi to="/corporate/usage" label={t('In employee wallets')} value={money(k.allocated_minor)} sub={t('{spent} spent · {gal} gal to date', { spent: money(k.redeemed_minor), gal: gal(k.redeemed_mgal, 1) })} />
       </div>
       <div className="grid g2 mt">
         <div className="card white">

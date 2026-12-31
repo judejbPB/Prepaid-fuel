@@ -1,6 +1,6 @@
 import { auditAction, auditDetails, auditEntity } from '../auditLabels';
 import { useState } from 'react';
-import { Link, Route, Routes } from 'react-router-dom';
+import { Link, Route, Routes, useNavigate } from 'react-router-dom';
 import { api, cap, date, gal, money, when, FUELS } from '../api';
 import { Authed, Empty, Kpi, Modal, PageHead, Shell, Status, roleLabel, useAction, useLoad, useMe } from '../ui';
 import { SageExport } from './accounting';
@@ -27,11 +27,14 @@ const d = api('distributor');
 export default function Distributor() {
   return (
     <Authed surface="distributor">
-      <Shell surface="distributor" nav={[
-        ['/distributor', t('Overview')], ['/distributor/pilot', t('Pilot readiness')], ['/distributor/pilot-results', t('Pilot results')], ['/distributor/monitoring', t('Monitoring')], ['/distributor/reports', t('Reporting')], ['/distributor/usage', t('Company fuel usage')], ['/distributor/stations-performance', t('Station performance')], ['/distributor/map', t('Network map')], ['/distributor/funding', t('Funding queue')], ['/distributor/bank', t('Bank statements')],
-        ['/distributor/refunds', t('Refunds')], ['/distributor/exceptions', t('Exceptions')], ['/distributor/alerts', t('Fuel alerts')],
-        ['/distributor/shifts', t('Shift reconciliation')], ['/distributor/settlements', t('Station settlement')], ['/distributor/offline-limits', t('Offline limits')], ['/distributor/prices', t('Fuel prices')], ['/distributor/notifications', t('Notifications')], ['/distributor/network', t('Clients & stations')], ['/distributor/staff', t('Staff accounts')],
-        ['/distributor/ledger', t('Ledger')], ['/distributor/assistant', t('Ask the figures')], ['/distributor/accounting', t('Sage export')], ['/distributor/audit', t('Audit log')],
+      <Shell surface="distributor" badges={loadBadges} nav={[
+        ['/distributor', t('Dashboard')],
+        { label: t('Money'), items: [['/distributor/funding', t('Funding queue')], ['/distributor/bank', t('Bank statements')], ['/distributor/refunds', t('Refunds')], ['/distributor/settlements', t('Station settlement')], ['/distributor/ledger', t('Ledger')], ['/distributor/accounting', t('Sage export')]] },
+        { label: t('Fuel operations'), items: [['/distributor/shifts', t('Shift reconciliation')], ['/distributor/alerts', t('Fuel alerts')], ['/distributor/exceptions', t('Exceptions')], ['/distributor/monitoring', t('Monitoring')], ['/distributor/offline-limits', t('Offline limits')]] },
+        { label: t('Reports'), items: [['/distributor/reports', t('Reporting')], ['/distributor/usage', t('Company fuel usage')], ['/distributor/stations-performance', t('Station performance')], ['/distributor/map', t('Network map')], ['/distributor/assistant', t('Ask the figures')]] },
+        ['/distributor/notifications', t('Notifications')],
+        { label: t('Setup'), items: [['/distributor/network', t('Clients & stations')], ['/distributor/prices', t('Fuel prices')], ['/distributor/staff', t('Staff accounts')], ['/distributor/audit', t('Audit log')]] },
+        { label: t('Pilot'), items: [['/distributor/pilot', t('Pilot readiness')], ['/distributor/pilot-results', t('Pilot results')]] },
       ]}>
         <Routes>
           <Route index element={<Overview />} />
@@ -64,57 +67,67 @@ export default function Distributor() {
   );
 }
 
+/** Counts waiting on Bandari, per page, for the menu badges. */
+const loadBadges = async (): Promise<Record<string, number>> => {
+  const a = await d.get('/api/distributor/attention');
+  return {
+    '/distributor/funding': a.funding, '/distributor/bank': a.bank, '/distributor/refunds': a.refunds,
+    '/distributor/exceptions': a.exceptions, '/distributor/alerts': a.alerts, '/distributor/shifts': a.shifts, '/distributor/monitoring': a.terminals,
+  };
+};
+
 function Overview() {
   const { data } = useLoad(() => d.get('/api/distributor/dashboard'), [], 10000);
+  const navigate = useNavigate();
   if (!data) return null;
   const k = data.kpis;
+  const a = data.attention;
   const max = Math.max(1, ...data.sales_today.map((r: any) => r.minor));
-  const alert = data.alerts[0];
+  const todo = ([
+    [a.funding, t('deposit(s) matched to the bank, waiting for approval'), '/distributor/funding'],
+    [a.bank, t('bank line(s) not matched to a funding reference'), '/distributor/bank'],
+    [a.refunds, t('refund(s) awaiting approval or payout'), '/distributor/refunds'],
+    [a.shifts, t('closed shift(s) to reconcile'), '/distributor/shifts'],
+    [a.alerts, t('fuel alert(s) to review'), '/distributor/alerts'],
+    [a.exceptions, t('open exception(s)'), '/distributor/exceptions'],
+    [a.terminals, t('station terminal(s) not reporting'), '/distributor/monitoring'],
+    [a.corrections, t('fuel correction(s) waiting for a station manager'), '/distributor/shifts'],
+  ] as [number, string, string][]).filter(([n]) => n > 0);
   return (
     <>
       <PageHead eyebrow={t('Distributor control center')} title={t('One view of funds, fuel sales and exceptions')} />
       <div className="grid g4">
-        <Kpi label={t('Deposits verified')} value={k.deposits_verified} sub={money(k.bank_verified_minor)} />
-        <Kpi label={t('Prepaid owed')} value={money(k.prepaid_owed_minor)} sub={t('Unallocated + employee balances')} />
-        <Kpi label={t('In employee wallets')} value={money(k.allocated_minor)} sub={t('{amount} redeemed to date', { amount: money(k.redeemed_minor) })} />
-        <Kpi label={t('Open exceptions')} value={k.open_exceptions} bad={k.open_exceptions > 0} />
+        <Kpi to="/distributor/funding" label={t('Deposits verified')} value={k.deposits_verified} sub={money(k.bank_verified_minor)} />
+        <Kpi to="/distributor/ledger" label={t('Prepaid owed')} value={money(k.prepaid_owed_minor)} sub={t('Unallocated + employee balances')} />
+        <Kpi to="/distributor/usage" label={t('In employee wallets')} value={money(k.allocated_minor)} sub={t('{amount} redeemed to date', { amount: money(k.redeemed_minor) })} />
+        <Kpi to="/distributor/exceptions" label={t('Open exceptions')} value={k.open_exceptions} bad={k.open_exceptions > 0} />
+      </div>
+      <div className="card white mt attention" data-testid="attention">
+        <h2>{t('Needs attention')}</h2>
+        {todo.length === 0 ? <p className="muted small">{t('Nothing is waiting on you.')}</p> : todo.map(([n, label, to]) => (
+          <Link key={label} to={to}><span className="n num">{n}</span><span className="grow">{label}</span><span className="muted">›</span></Link>
+        ))}
       </div>
       <div className="grid g2 mt">
         <div className="card">
           <div className="row between"><h2>{t('Funding queue')}</h2><Link to="/distributor/funding" className="small">{t('All →')}</Link></div>
           <table><tbody>
             {data.funding_queue.slice(0, 6).map((f: any) => (
-              <tr key={f.id}><td className="mono">{f.reference}</td><td>{f.company_name}</td><td className="r"><Status s={f.status} /></td></tr>
+              <tr key={f.id} className="drill" onClick={() => navigate('/distributor/funding')}><td className="mono">{f.reference}</td><td>{f.company_name}</td><td className="r"><Status s={f.status} /></td></tr>
             ))}
           </tbody></table>
         </div>
         <div className="card">
-          <h2>{t('Fuel sales today')}</h2>
+          <div className="row between"><h2>{t('Fuel sales today')}</h2><Link to="/distributor/stations-performance" className="small">{t('All →')}</Link></div>
           <table><tbody>
             {data.sales_today.map((s: any) => (
-              <tr key={s.id}><td style={{ width: 90 }}>{s.name}</td>
+              <tr key={s.id} className="drill" title={t('Open this station’s performance')} onClick={() => navigate(`/distributor/stations-performance?station=${s.id}`)}><td style={{ width: 90 }}>{s.name}</td>
                 <td><div className="bar"><div style={{ width: `${(s.minor / max) * 100}%` }} /></div></td>
                 <td className="r num" style={{ width: 150 }}><b>{money(s.minor)}</b><div className="small muted">{gal(s.mgal, 1)} gal</div></td></tr>
             ))}
           </tbody></table>
         </div>
       </div>
-      {data.open_fuel_alerts > 0 && (
-        <div className="banner mt"><span className="grow">{t('{n} fuel alert(s) to review.', { n: data.open_fuel_alerts })}</span>
-          <Link to="/distributor/alerts"><button className="sm">{t('Review')}</button></Link></div>
-      )}
-      {k.unmatched_bank_lines > 0 && (
-        <div className="banner mt"><span className="grow">{t('{n} imported bank line(s) could not be matched to a funding reference.', { n: k.unmatched_bank_lines })}</span>
-          <Link to="/distributor/bank"><button className="sm">{t('Match')}</button></Link></div>
-      )}
-      {k.refunds_pending > 0 && (
-        <div className="banner mt"><span className="grow">{t('{n} refund(s) awaiting approval or payout · {amount} payable.', { n: k.refunds_pending, amount: money(k.refunds_payable_minor) })}</span>
-          <Link to="/distributor/refunds"><button className="sm">{t('Review')}</button></Link></div>
-      )}
-      {alert && (
-        <div className="banner mt"><span>⚠</span><span className="grow">{alert.summary}</span>
-          <Link to="/distributor/exceptions"><button className="sm">{t('Review')}</button></Link></div>
-      )}
       <div className={`banner mt ${data.balance_rule.ok ? 'ok' : 'bad'}`}>
         <span className="grow">
           <b>{t('Daily balance rule')}</b> — {t('cleared funds = unallocated + employee available + reserved + redeemed + expired + refunded, per lot.')}
@@ -122,12 +135,12 @@ function Overview() {
         </span>
       </div>
       <div className="card white mt">
-        <h2>{t('Corporate clients')}</h2>
+        <div className="row between"><h2>{t('Corporate clients')}</h2><span className="small muted">{t('Click a company to see its fuel usage')}</span></div>
         <div className="table-wrap"><table>
           <thead><tr><th>{t('Company')}</th><th>{t('Status')}</th><th className="r">{t('Unallocated')}</th><th className="r">{t('In wallets')}</th><th className="r">{t('Redeemed')}</th><th>{t('Contract prices')}</th></tr></thead>
           <tbody>
             {data.companies.map((c: any) => (
-              <tr key={c.id}><td><b>{c.name}</b></td><td><Status s={c.status} /></td>
+              <tr key={c.id} className="drill" onClick={() => navigate(`/distributor/usage?company=${c.id}`)}><td><b>{c.name}</b></td><td><Status s={c.status} /></td>
                 <td className="r num">{money(c.unallocated_minor)}</td><td className="r num">{money(c.allocated_minor)}</td>
                 <td className="r num">{money(c.redeemed_minor)}</td>
                 <td className="small">{c.contracts.map((p: any) => `${cap(p.grade)} ${money(p.price_minor, p.currency)}/gal`).join(' · ')}</td></tr>

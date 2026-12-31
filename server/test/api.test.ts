@@ -37,6 +37,14 @@ describe('api', () => {
     expect(json.funding_queue.map((f: any) => f.status)).toContain('awaiting_bank');
   });
 
+  it('counts what waits on Bandari for the dashboard and the menu badges, for Bandari only', async () => {
+    const token = await signIn('admin@bousol');
+    const { json } = await call('GET', '/api/distributor/attention', { token });
+    expect(json).toMatchObject({ funding: 1, alerts: 1, refunds: 0, terminals: 0, corrections: 0 });
+    expect((await call('GET', '/api/distributor/dashboard', { token })).json.attention).toEqual(json);
+    expect((await call('GET', '/api/distributor/attention', { token: await signIn('prep@companya') })).status).toBe(403);
+  });
+
   it('imports a bank statement uploaded as an Excel workbook, with French errors', async () => {
     const token = await signIn('treasury@bousol');
     const xlsx = readFileSync(new URL('./fixtures/releve-banque.xlsx', import.meta.url)).toString('base64');

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api, cap, gal, money, type Surface } from '../api';
 import { ChartCard, compact, PairedColumns, StatTile } from '../charts';
 import { lang, locale, t } from '../i18n';
@@ -40,7 +41,9 @@ function toCsv(data: any) {
 
 export function StationPerformance({ surface }: { surface: Surface }) {
   const client = useMemo(() => api(surface), [surface]);
-  const [stationId, setStationId] = useState('');
+  const [params, setParams] = useSearchParams();
+  const stationId = params.get('station') ?? '';
+  const setStationId = (id: string) => setParams(id ? { station: id } : {}, { replace: true });
   const [months, setMonths] = useState(12);
   const [grade, setGrade] = useState('');
   const [editing, setEditing] = useState<string | null>(null);

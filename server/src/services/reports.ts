@@ -28,6 +28,21 @@ const contractsOf = (ctx: Ctx, companyId: number) =>
 const gallonsReference = (contracts: { grade: string; price_minor: number }[], minor: number) =>
   Object.fromEntries(contracts.map((c) => [c.grade, gallonsFor(minor, c.price_minor)]));
 
+/** What is waiting on Bandari, by page: drives the dashboard's "Needs attention" list and the menu badges. */
+export function attention(ctx: Ctx) {
+  const n = (sql: string) => Number(ctx.db.get(sql).n);
+  return {
+    funding: n("SELECT COUNT(*) AS n FROM funding_requests WHERE status = 'matched'"),
+    bank: n("SELECT COUNT(*) AS n FROM bank_transactions WHERE status = 'unmatched'"),
+    refunds: n("SELECT COUNT(*) AS n FROM refunds WHERE status IN ('requested','approved')"),
+    exceptions: n("SELECT COUNT(*) AS n FROM exceptions WHERE status IN ('open','proposed')"),
+    alerts: n("SELECT COUNT(*) AS n FROM fuel_alerts WHERE status = 'open'"),
+    shifts: n("SELECT COUNT(*) AS n FROM shifts WHERE status IN ('closed','held')"),
+    terminals: n('SELECT COUNT(*) AS n FROM terminal_alerts WHERE resolved_at IS NULL'),
+    corrections: n("SELECT COUNT(*) AS n FROM fuel_corrections WHERE status = 'pending'"),
+  };
+}
+
 export function distributorDashboard(ctx: Ctx, actor: Actor) {
   requireRole(actor, DISTRIBUTOR);
   const unallocated = sumAccounts(ctx, 'co:%:unallocated');
@@ -60,6 +75,7 @@ export function distributorDashboard(ctx: Ctx, actor: Actor) {
       unmatched_bank_lines: ctx.db.get("SELECT COUNT(*) AS n FROM bank_transactions WHERE status = 'unmatched'").n,
       refunds_pending: ctx.db.get("SELECT COUNT(*) AS n FROM refunds WHERE status IN ('requested','approved')").n,
     },
+    attention: attention(ctx),
     funding_queue: funding.slice(0, 12),
     sales_today: salesToday,
     companies,

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api, cap, gal, money, type Surface, FUELS } from '../api';
 import { ChartCard, compact, HBars, PairedColumns, SplitBar, StatTile } from '../charts';
 import { lang, locale, t } from '../i18n';
@@ -47,9 +48,11 @@ function toCsv(data: any) {
 export function CompanyUsagePicker() {
   const d = api('distributor');
   const list = useLoad(async () => (await d.get('/api/distributor/dashboard')).companies as any[], []);
-  const [companyId, setCompanyId] = useState<number | null>(null);
+  const [params, setParams] = useSearchParams();
+  const companyId = params.get('company') ? Number(params.get('company')) : null;
+  const setCompanyId = (id: number) => setParams({ company: String(id) }, { replace: true });
   const id = companyId ?? list.data?.[0]?.id ?? null;
-  return id ? (
+  return id && list.data ? (
     <CompanyUsage surface="distributor" companyId={id}
       picker={<select value={id} onChange={(e) => setCompanyId(Number(e.target.value))} aria-label={t('Company')}>
         {list.data!.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
