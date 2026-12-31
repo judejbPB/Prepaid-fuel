@@ -9,6 +9,7 @@ import * as corr from '../src/services/fuel-corrections.js';
 import * as funding from '../src/services/funding.js';
 import * as red from '../src/services/redemption.js';
 import { wallet } from '../src/services/reports.js';
+import { localDay } from '../src/restrictions.js';
 import * as settlement from '../src/services/settlement.js';
 
 const HTG = (n: number) => Math.round(n * 100);
@@ -107,7 +108,7 @@ describe('fuel corrections', () => {
     const r = t.fuel(20);
     corr.requestCorrection(ctx, t.attendant, r.id, { gallons: 15, reason: 'Tank full', supervisor: { login: 'manager@t', password: 'password1' } });
     red.closeShift(ctx, t.attendant, { pumpTotals: { diesel: 15 }, posTotals: { diesel: 7500 } });
-    const p = settlement.preview(ctx, t.approver, t.station.id, new Date().toISOString().slice(0, 10));
+    const p = settlement.preview(ctx, t.approver, t.station.id, localDay(new Date())) // Haiti's date, not UTC's;
     expect(p.net_minor).toBe(HTG(7500));
   });
 });
