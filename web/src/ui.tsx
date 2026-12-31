@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { PriceNotices } from './apps/prices';
 import { Inbox } from './apps/notifications';
 import { TerminalAlerts } from './apps/terminal-alerts';
@@ -80,13 +80,17 @@ export function useAction() {
 
 // ---------------------------------------------------------------- building blocks
 
-export const Kpi = ({ label, value, sub, bad }: { label: string; value: ReactNode; sub?: ReactNode; bad?: boolean }) => (
-  <div className="card kpi">
-    <div className="label">{label}</div>
-    <div className={`value num ${bad ? 'bad' : ''}`}>{value}</div>
-    {sub && <div className="sub">{sub}</div>}
-  </div>
-);
+/** A headline figure; with `to`, the whole card opens the page behind it. */
+export const Kpi = ({ label, value, sub, bad, to }: { label: string; value: ReactNode; sub?: ReactNode; bad?: boolean; to?: string }) => {
+  const body = (
+    <>
+      <div className="label">{label}{to && <span className="drill" aria-hidden>›</span>}</div>
+      <div className={`value num ${bad ? 'bad' : ''}`}>{value}</div>
+      {sub && <div className="sub">{sub}</div>}
+    </>
+  );
+  return to ? <Link to={to} className="card kpi link" data-testid="kpi-link">{body}</Link> : <div className="card kpi">{body}</div>;
+};
 
 const STATUS: Record<string, [string, string]> = {
   awaiting_bank: ['warn', t('Awaiting bank')],
@@ -298,8 +302,21 @@ const ROLE_LABEL: Record<string, string> = {
 };
 export const roleLabel = (r: string) => ROLE_LABEL[r] ?? cap(r);
 
-export function Shell({ surface, nav, children }: { surface: Surface; nav: [string, string][]; children: ReactNode }) {
+/** A menu entry: one page, or a group of pages shown as tabs inside the page. */
+export type NavItem = [string, string] | { label: string; items: [string, string][] };
+
+const matches = (path: string, to: string, root: string) => (to === root ? path === to || path === to + '/' : path === to || path.startsWith(to + '/'));
+
+/** `badges` loads counts keyed by page path (polled); a group shows the sum of its pages. */
+export function Shell({ surface, nav, children, badges: loadBadges }: { surface: Surface; nav: NavItem[]; children: ReactNode; badges?: () => Promise<Record<string, number>> }) {
   const me = useMe();
+  const badges = useLoad<Record<string, number>>(loadBadges ?? (async () => ({})), [], loadBadges ? 30000 : undefined).data ?? {};
+  const { pathname } = useLocation();
+  const root = (Array.isArray(nav[0]) ? nav[0][0] : nav[0].items[0][0]);
+  const groupOf = (n: NavItem) => (Array.isArray(n) ? [n] : n.items);
+  const active = nav.find((n) => groupOf(n).some(([to]) => matches(pathname, to, root)));
+  const tabs = active && !Array.isArray(active) ? active.items : null;
+  const count = (n: NavItem) => groupOf(n).reduce((sum, [to]) => sum + (badges[to] ?? 0), 0);
   const logout = useLogout(surface);
   const [changing, setChanging] = useState(false);
   const [twoStep, setTwoStep] = useState(false);
@@ -312,7 +329,15 @@ export function Shell({ surface, nav, children }: { surface: Surface; nav: [stri
       <nav className="side">
         <div className="brand"><BrandLogo /></div>
         <div className="surface">{SURFACE_TITLE[surface]}</div>
-        {nav.map(([to, label]) => <NavLink key={to} to={to} end>{label}</NavLink>)}
+        {nav.map((n) => {
+          const [to, label] = Array.isArray(n) ? n : [n.items[0][0], n.label];
+          const c = count(n);
+          return (
+            <NavLink key={label} to={to} className={n === active ? 'active' : ''} end data-testid="nav-group">
+              <span className="grow">{label}</span>{c > 0 && <span className="count">{c}</span>}
+            </NavLink>
+          );
+        })}
         <div className="spacer" />
         <div className="who">
           <b>{me.name}</b>
@@ -324,7 +349,15 @@ export function Shell({ surface, nav, children }: { surface: Surface; nav: [stri
           <div style={{ marginTop: 8 }}><LangToggle dark /></div>
         </div>
       </nav>
-      <main className="main">{(surface === 'distributor' || surface === 'station') && <TerminalAlerts surface={surface} />}<Inbox surface={surface} /><PriceNotices surface={surface} />{children}</main>
+      <main className="main">{(surface === 'distributor' || surface === 'station') && <TerminalAlerts surface={surface} />}<Inbox surface={surface} /><PriceNotices surface={surface} />
+        {tabs && (
+          <nav className="tabs" data-testid="tabs">
+            {tabs.map(([to, label]) => (
+              <NavLink key={to} to={to} end>{label}{(badges[to] ?? 0) > 0 && <span className="count">{badges[to]}</span>}</NavLink>
+            ))}
+          </nav>
+        )}
+        {children}</main>
     </div>
   );
 }

@@ -26,6 +26,7 @@ import { fr as corrections } from './corrections';
 import { fr as notifications } from './notifications';
 import { fr as terminalAlerts } from './terminal-alerts';
 import { fr as sms } from './sms';
+import { fr as layout } from './layout';
 
 // Shared words (common) win over a screen's own choice, so a term reads the same everywhere.
-export const FR: Record<string, string> = { ...accounting, ...alerts, ...assistant, ...reports, ...usage, ...stationPerf, ...stationMap, ...twoStep, ...staff, ...restrictions, ...settlement, ...monitoring, ...offlineLimits, ...driverApp, ...pilot, ...pilotReview, ...fuelAllocation, ...prices, ...corrections, ...notifications, ...terminalAlerts, ...sms, ...audit, ...distributor, ...corporate, ...station, ...employee, ...common };
+export const FR: Record<string, string> = { ...accounting, ...alerts, ...assistant, ...reports, ...usage, ...stationPerf, ...stationMap, ...twoStep, ...staff, ...restrictions, ...settlement, ...monitoring, ...offlineLimits, ...driverApp, ...pilot, ...pilotReview, ...fuelAllocation, ...prices, ...corrections, ...notifications, ...terminalAlerts, ...sms, ...layout, ...audit, ...distributor, ...corporate, ...station, ...employee, ...common };

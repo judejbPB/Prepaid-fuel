@@ -1,0 +1,20 @@
+// Grouped menu, tabs and dashboard drill-downs.
+export const fr: Record<string, string> = {
+  'Dashboard': 'Tableau de bord',
+  'Drivers & allocations': 'Chauffeurs et allocations',
+  'Money': 'Argent',
+  'Fuel operations': 'Opérations carburant',
+  'Setup': 'Configuration',
+  'deposit(s) matched to the bank, waiting for approval': 'dépôt(s) rapproché(s) de la banque, en attente d’approbation',
+  'bank line(s) not matched to a funding reference': 'ligne(s) bancaire(s) sans référence de financement',
+  'refund(s) awaiting approval or payout': 'remboursement(s) en attente d’approbation ou de paiement',
+  'closed shift(s) to reconcile': 'quart(s) clôturé(s) à rapprocher',
+  'fuel alert(s) to review': 'alerte(s) carburant à examiner',
+  'open exception(s)': 'exception(s) ouverte(s)',
+  'station terminal(s) not reporting': 'terminal(aux) de station sans signal',
+  'fuel correction(s) waiting for a station manager': 'correction(s) de carburant en attente d’un gérant de station',
+  'Needs attention': 'À traiter',
+  'Nothing is waiting on you.': 'Rien ne vous attend.',
+  'Open this station’s performance': 'Voir la performance de cette station',
+  'Click a company to see its fuel usage': 'Cliquez sur une entreprise pour voir sa consommation',
+};

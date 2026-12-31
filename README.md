@@ -48,6 +48,21 @@ the station manager to the distributor.
 
 ## How it works
 
+### Screens: dashboard first, then drill down
+Each portal opens on its dashboard and keeps the menu short; related pages are tabs inside one menu section.
+- **Bandari (7 sections):** Dashboard · Money (funding, bank statements, refunds, station settlement, ledger,
+  Sage export) · Fuel operations (shifts, fuel alerts, exceptions, monitoring, offline limits) · Reports
+  (reporting, company usage, station performance, map, ask the figures) · Notifications · Setup (clients &
+  stations, fuel prices, staff, audit log) · Pilot (readiness, results).
+- **Companies (3 sections):** Dashboard · Drivers & allocations (allocations, employees, messages) ·
+  Reports (fuel usage, statement, station map, ask the figures).
+- **Drill-downs:** each headline figure opens the page behind it; a station in *Fuel sales today* opens its
+  performance, and a company in *Corporate clients* opens its fuel usage (`?station=` / `?company=` links
+  can be bookmarked). *Needs attention* lists everything waiting on Bandari (deposits to approve, unmatched
+  bank lines, refunds, shifts to reconcile, fuel alerts, exceptions, silent terminals, pending fuel
+  corrections), each linking to its page. The same counts show as red badges on the menu and tabs
+  (`GET /api/distributor/attention`, refreshed every 30 s).
+
 ### Money model
 - Company funding, company pool, employee allocations, refunds, reversals and expirations are all in
   **HTG** (integer minor units).
